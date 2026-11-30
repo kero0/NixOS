@@ -58,6 +58,31 @@ for p in 8020 8021; do
   [ "$code" = 401 ] && ok "agent tools on $p need their token" || fail "agent tools on $p answered $code"
 done
 
+# speech: active isn't enough, piper once sat active and hung for days on a
+# voice download. ask each one what it has, like hass does. the server keeps
+# the connection open, so read the header and then exactly its data
+wyoming_info() {
+  local head='' data=''
+  exec 3<>"/dev/tcp/127.0.0.1/$1" || return 1
+  printf '{"type": "describe"}\n' >&3
+  if IFS= read -r -t 5 head <&3 && [[ "$head" =~ \"data_length\":\ *([0-9]+) ]]; then
+    LC_ALL=C IFS= read -r -t 5 -N "${BASH_REMATCH[1]}" data <&3
+  fi
+  exec 3<&-
+  printf '%s\n%s' "$head" "$data"
+}
+for s in $ORACLE_WYOMING; do
+  name=${s%%:*} port=${s##*:}
+  info=$(wyoming_info "$port" 2>/dev/null)
+  if ! [[ "$info" =~ \"type\":\ *\"info\" ]]; then
+    fail "$name on $port doesn't answer (hung?): systemctl restart the wyoming $name unit"
+  elif [ "$name" = piper ] && [[ "$info" != *"\"$ORACLE_VOICE\""* ]]; then
+    fail "piper doesn't offer its default voice $ORACLE_VOICE"
+  else
+    ok "$name answers on $port"
+  fi
+done
+
 for m in $ORACLE_MODELS; do
   [ -s "$m" ] && ok "model $(basename "$m")" || warn "model missing: $(basename "$m") (llama-models-download)"
 done

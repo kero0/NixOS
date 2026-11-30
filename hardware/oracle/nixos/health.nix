@@ -39,9 +39,22 @@ let
     "nvidia-persistenced"
     "sshd"
   ];
+  # name:port of each wyoming server, from the uris in voice.nix
+  wyoming =
+    let
+      w = config.services.wyoming;
+      port = uri: lib.last (lib.splitString ":" uri);
+    in
+    [
+      "piper:${port w.piper.servers.assist.uri}"
+      "whisper:${port w.faster-whisper.servers.assist.uri}"
+      "openwakeword:${port w.openwakeword.uri}"
+    ];
   oracle-doctor = pkgs.writeShellScriptBin "oracle-doctor" ''
     export PATH=${path}:$PATH
     export ORACLE_UNITS="${lib.concatStringsSep " " units}"
+    export ORACLE_WYOMING="${lib.concatStringsSep " " wyoming}"
+    export ORACLE_VOICE="${config.services.wyoming.piper.servers.assist.voice}"
     export ORACLE_MODELS="$(cat /etc/oracle/models 2>/dev/null)"
     ${builtins.readFile ../agent/oracle-doctor.sh}
   '';
