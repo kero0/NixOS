@@ -87,6 +87,22 @@ for m in $ORACLE_MODELS; do
   [ -s "$m" ] && ok "model $(basename "$m")" || warn "model missing: $(basename "$m") (llama-models-download)"
 done
 
+# the mail backup, once it has a token: it runs every 15 minutes
+shopt -s nullglob
+tokens=(/var/lib/mail-sync/tokens/*.json)
+shopt -u nullglob
+if [ ${#tokens[@]} = 0 ]; then
+  ok "mail backup not set up yet"
+else
+  last=$(cat /var/lib/mail-sync/last-ok 2>/dev/null || echo 0)
+  age=$((($(date +%s) - last) / 60))
+  if [ "$last" != 0 ] && [ "$age" -le 120 ]; then
+    ok "mail backed up ${age}min ago (${#tokens[@]} accounts)"
+  else
+    warn "mail backup last worked $([ "$last" = 0 ] && echo never || echo "${age}min ago"): journalctl -u mail-sync"
+  fi
+fi
+
 # disk, time, unlock
 use=$(df --output=pcent / | tail -1 | tr -dc 0-9)
 [ "$use" -lt 85 ] && ok "disk ${use}% used" || warn "disk ${use}% used"

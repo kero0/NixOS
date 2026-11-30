@@ -11,6 +11,8 @@ let
     agent = [ "8013" ];
     # it fetches whatever engines send back, nothing here is for it
     searx = [ ];
+    # imap and the token endpoints are all it needs, none of them are here
+    mail-sync = [ ];
   };
   # the models and tool servers: the jobs, the proxy, root and me
   ports = [

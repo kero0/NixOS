@@ -38,6 +38,7 @@ let
     "speech-api"
     "nvidia-persistenced"
     "sshd"
+    "mail-sync.timer"
   ];
   # name:port of each wyoming server, from the uris in voice.nix
   wyoming =

@@ -51,6 +51,7 @@ let
         "mealie"
         "paperless"
         "immich"
+        "mail"
       ];
       environment = {
         ICS_JSON_URL = "https://ics-merger.whvdjsi.duckdns.org/api/calendars/merged.json";
@@ -61,6 +62,10 @@ let
         MEALIE_URL = "https://mealie.whvdjsi.duckdns.org";
         # semantic memory search through llama-aux
         EMBED_URL = "http://127.0.0.1:8013/v1/embeddings";
+        # oracle's own copy of my mail (mail.nix), read only
+        MAIL_DIR = "/var/lib/mail/maildir";
+        MU_HOME = "/var/lib/mail/mu";
+        MU = "${pkgs.mu}/bin/mu";
       };
       # each server only gets its own groups' credentials and its own token
       credentials = [
@@ -74,7 +79,7 @@ let
       loadCredentials = [ "llm-key:/etc/secrets/llama-api-key" ];
       # phone pushes; agent-net doesn't get these, it has no way to nasy
       push = ntfy;
-      extraConfig = { };
+      extraConfig.SupplementaryGroups = [ "mail-read" ];
       ipAllow = [
         "localhost"
         lan
@@ -87,7 +92,6 @@ let
         "search"
         "fetch"
         "weather"
-        "mail"
       ];
       # it can't take lan connections itself (its policy blocks the lan), so
       # agent-net-proxy listens on the lan and hands them over on loopback
@@ -96,20 +100,16 @@ let
         SEARXNG_URL = "http://127.0.0.1:${toString searxPort}";
         # its pushes go through agent-push, it can't reach nasy itself
         NTFY_RELAY = "/run/agent-push.sock";
-        # read only until MAIL_ALLOW_SEND is set
-        IMAP_HOST = "imap.gmail.com";
-        SMTP_HOST = "smtp.gmail.com";
-        MAIL_USER = "kbakheat@gmail.com";
         # coarse, the city not the house
         WEATHER_LAT = "42.33";
         WEATHER_LON = "-83.05";
       };
       # no nasy: an allow there is every vhost on it (the calendar too), which
-      # would be lan data and the internet in one process. its approvals (mail,
-      # off) wait in its inbox for oracle-agent approve
+      # would be lan data and the internet in one process. its approvals wait
+      # in its inbox for oracle-agent approve
       ipAllow = [ "localhost" ];
       ipDeny = private;
-      credentials = [ "mail-password" ];
+      credentials = [ ];
       token = "mcp-token-net";
       approvals = "net";
       loadCredentials = [ ];
@@ -257,6 +257,7 @@ in
         export HOME=$TMPDIR SSL_CERT_FILE=${pkgs.cacert}/etc/ssl/certs/ca-bundle.crt
         cd $TMPDIR
         python3 -I -u ${../agent/test_agent_tools.py} ${../agent/agent_tools.py}
+        python3 -I -u ${../agent/test_agent_mail.py} ${../agent/agent_tools.py} ${pkgs.mu}/bin/mu
         python3 -I -u ${../agent/test_oracle_agent.py} ${../agent/agent_tools.py} ${../agent/oracle_agent.py}
         python3 -I -u ${../agent/test_agent_push.py} ${../agent/agent_push.py} ${../agent/agent_tools.py}
         touch $out
