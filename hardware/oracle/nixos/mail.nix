@@ -114,9 +114,9 @@ in
 
   systemd = {
     tmpfiles.rules = [
-      "d ${root} 2750 mail-sync mail-read -"
-      "d ${maildir} 2750 mail-sync mail-read -"
-      "d ${muhome} 2750 mail-sync mail-read -"
+      "d ${root} 0750 mail-sync mail-read -"
+      "d ${maildir} 0750 mail-sync mail-read -"
+      "d ${muhome} 0750 mail-sync mail-read -"
     ];
     services.mail-sync = {
       description = "Back up my mail and index it";
@@ -139,7 +139,9 @@ in
       serviceConfig = {
         Type = "oneshot";
         User = "mail-sync";
-        Group = "mail-sync";
+        # what it writes belongs to mail-read. not a setgid dir: RestrictSUIDSGID
+        # (rightly) refuses any chmod that keeps a setgid bit
+        Group = "mail-read";
         StateDirectory = "mail-sync";
         StateDirectoryMode = "0700";
         ReadWritePaths = [ root ];
@@ -202,7 +204,7 @@ in
       };
       script = ''
         set -u
-        mkdir -p ${state}/tokens ${state}/sync
+        mkdir -p -m 700 ${state}/tokens ${state}/sync
         # a token from the credstore is copied in once; after that the copy
         # here is the live one (outlook hands out a new refresh token each
         # time). a different one in the credstore replaces it
@@ -222,13 +224,15 @@ in
         [ ''${#ready[@]} = 0 ] && exit 0
 
         rc=0
+        # mbsync makes the mailboxes, not the store they go in
+        for a in "''${ready[@]}"; do mkdir -p ${maildir}/$a; done
         mbsync -q -c ${mbsyncrc} "''${ready[@]}" || rc=$?
         # whatever did arrive gets indexed either way
         [ -d ${muhome}/xapian ] || mu init --muhome=${muhome} --maildir=${maildir} $MY_ADDRESSES
         mu index --muhome=${muhome} --quiet || rc=$?
         # mbsync and mu make everything 0600/0700 whatever the umask, so
         # mail-read couldn't see the backup without this
-        find ${root} \( -type d ! -perm -g=rx -o -type f ! -perm -g=r \) -exec chmod g+rX {} +
+        find ${root} \( -type d ! -perm -g=rx -o -type f ! -perm -g=r -o -perm -g+s \) -exec chmod g+rX,g-s {} +
         [ "$rc" = 0 ] && date +%s > ${state}/last-ok
         exit "$rc"
       '';
