@@ -257,7 +257,7 @@ in
         export HOME=$TMPDIR SSL_CERT_FILE=${pkgs.cacert}/etc/ssl/certs/ca-bundle.crt
         cd $TMPDIR
         python3 -I -u ${../agent/test_agent_tools.py} ${../agent/agent_tools.py}
-        python3 -I -u ${../agent/test_agent_mail.py} ${../agent/agent_tools.py} ${pkgs.mu}/bin/mu
+        python3 -I -u ${../agent/test_agent_mail.py} ${../agent/agent_tools.py} ${pkgs.mu}/bin/mu ${../agent/oracle_mail.py}
         python3 -I -u ${../agent/test_oracle_agent.py} ${../agent/agent_tools.py} ${../agent/oracle_agent.py}
         python3 -I -u ${../agent/test_agent_push.py} ${../agent/agent_push.py} ${../agent/agent_tools.py}
         touch $out

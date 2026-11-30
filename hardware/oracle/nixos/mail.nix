@@ -94,8 +94,16 @@ let
     )
   );
   names = lib.attrNames accounts;
+  # find in the backup, and take things out of it for good
+  oracle-mail = pkgs.writeShellScriptBin "oracle-mail" ''
+    export MU=${pkgs.mu}/bin/mu MU_HOME=${muhome} MAIL_DIR=${maildir}
+    export MAIL_FORGOTTEN=${root}/forgotten MAIL_LOCK=${root}/.lock PATH=${pkgs.util-linux}/bin:$PATH
+    exec ${pkgs.python3}/bin/python3 -I ${../agent/oracle_mail.py} "$@"
+  '';
 in
 {
+  environment.systemPackages = [ oracle-mail ];
+
   users = {
     users.mail-sync = {
       isSystemUser = true;
@@ -104,9 +112,10 @@ in
     };
     groups = {
       mail-sync = { };
-      # may read the backup and its index: the agent and me
+      # may read the backup and its index: the agent, me, and mail-sync outside its unit
       mail-read.members = [
         "agent"
+        "mail-sync"
         config.my.user.username
       ];
     };
@@ -117,9 +126,15 @@ in
       "d ${root} 0750 mail-sync mail-read -"
       "d ${maildir} 0750 mail-sync mail-read -"
       "d ${muhome} 0750 mail-sync mail-read -"
+      # message ids oracle-mail forgot: only root writes it
+      "f ${root}/forgotten 0640 root mail-read -"
+      # oracle-mail and the sync take turns with mu
+      "f ${root}/.lock 0660 mail-sync mail-read -"
     ];
     services.mail-sync = {
       description = "Back up my mail and index it";
+      # a deploy mid-sync would cut it off; the next run picks up the new config
+      restartIfChanged = false;
       requires = [ "firewall.service" ];
       after = [
         "network-online.target"
@@ -131,6 +146,8 @@ in
         pkgs.mu
         pkgs.coreutils
         pkgs.findutils
+        pkgs.util-linux
+        oracle-mail
       ];
       environment = {
         MAIL_ACCOUNTS = lib.concatStringsSep " " names;
@@ -229,7 +246,9 @@ in
         mbsync -q -c ${mbsyncrc} "''${ready[@]}" || rc=$?
         # whatever did arrive gets indexed either way
         [ -d ${muhome}/xapian ] || mu init --muhome=${muhome} --maildir=${maildir} $MY_ADDRESSES
-        mu index --muhome=${muhome} --quiet || rc=$?
+        flock ${root}/.lock mu index --muhome=${muhome} --quiet || rc=$?
+        # a forgotten message can come back (moved to another folder)
+        oracle-mail purge || rc=$?
         # mbsync and mu make everything 0600/0700 whatever the umask, so
         # mail-read couldn't see the backup without this
         find ${root} \( -type d ! -perm -g=rx -o -type f ! -perm -g=r -o -perm -g+s \) -exec chmod g+rX,g-s {} +

@@ -6,6 +6,7 @@ systemd credentials, falling back to env vars (for tests).
 
 import asyncio
 import email
+import email.parser
 import email.policy
 import hashlib
 import hmac
@@ -685,8 +686,16 @@ if "mail" in GROUPS:
     MAIL_DIR = Path(env("MAIL_DIR", "/var/lib/mail/maildir")).resolve()
     MU_HOME = env("MU_HOME", "/var/lib/mail/mu")
     MU = env("MU", "mu")
+    # what `oracle-mail forget` took out: never shown, even if a copy is back
+    FORGOTTEN = Path(env("MAIL_FORGOTTEN", "/var/lib/mail/forgotten"))
     # the stable part of a maildir file name; the flags after ":2," change
     UNIQUE = re.compile(r"[A-Za-z0-9._,=+-]{1,200}")
+
+    def _forgotten() -> set[str]:
+        try:
+            return {line.strip() for line in FORGOTTEN.read_text().splitlines() if line.strip()}
+        except FileNotFoundError:
+            return set()
 
     def _people(xs: list[dict[str, str]] | None) -> str:
         return ", ".join(f"{a[':name']} <{a.get(':email', '')}>" if a.get(":name") else a.get(":email", "") for a in xs or [])
@@ -733,7 +742,10 @@ if "mail" in GROUPS:
         if unread_only:
             parts.append("flag:unread")
         out = []
+        hidden = _forgotten()
         for m in _mu(" AND ".join(parts), max(1, min(limit, 50))):
+            if m.get(":message-id") in hidden:
+                continue
             path = Path(m[":path"])
             try:
                 rel = path.parent.parent.relative_to(MAIL_DIR)
@@ -775,7 +787,12 @@ if "mail" in GROUPS:
         f = _find(mid)
         if f.stat().st_size > 50_000_000:
             raise ToolError("that message is too big to read here")
-        e = email.message_from_bytes(f.read_bytes(), policy=email.policy.default)
+        data = f.read_bytes()
+        # the raw header, like mu indexes it: the strict parser cuts odd ids short
+        raw = email.parser.BytesHeaderParser(policy=email.policy.compat32).parsebytes(data)["message-id"]
+        if "".join(str(raw or "").split()).strip("<>") in _forgotten():
+            raise ToolError("no such message (is the id from mail_search?)")
+        e = email.message_from_bytes(data, policy=email.policy.default)
         body = e.get_body(preferencelist=("plain", "html"))
         try:
             text = body.get_content() if body else ""

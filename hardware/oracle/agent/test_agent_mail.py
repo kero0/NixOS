@@ -1,6 +1,6 @@
 """Tests for agent_tools' mail tools against a real mu index, no network.
 
-python3 -I test_agent_mail.py path/to/agent_tools.py path/to/mu
+python3 -I test_agent_mail.py path/to/agent_tools.py path/to/mu path/to/oracle_mail.py
 """
 
 import asyncio
@@ -13,7 +13,7 @@ import time
 from email.utils import formatdate
 from pathlib import Path
 
-TOOLS, MU = Path(sys.argv[1]).resolve(), sys.argv[2]
+TOOLS, MU, ORACLE_MAIL = Path(sys.argv[1]).resolve(), sys.argv[2], Path(sys.argv[3]).resolve()
 sys.dont_write_bytecode = True
 tmp = Path(tempfile.mkdtemp())
 maildir, muhome = tmp / "maildir", tmp / "mu"
@@ -99,8 +99,42 @@ check("read: attachments are named", m["attachments"] == ["grades.pdf"] and "see
 f = maildir / gmail / "cur" / "1001.1,U=1:2,"
 f.rename(f.with_name("1001.1,U=1:2,RS"))
 check("read: still found after its flags changed", "Friday" in mod._read(f"{gmail}/1001.1,U=1")["body"])
+# mail-sync indexes right after mbsync renames things
+subprocess.run([MU, "index", f"--muhome={muhome}", "--quiet"], check=True, env=env)
 for bad in ("../../secret", "/etc/passwd", f"{gmail}/../../../../secret", f"{gmail}/1004.5,U=4", f"{gmail}/*", "1001.1,U=1", f"{gmail}/1001.1,U=1/../x", ""):
     check(f"read: refuses {bad!r}", refused(mod._read, bad))
+
+# oracle-mail: forget takes a message out for good, and it stays out
+forgotten = tmp / "forgotten"
+mail_env = {**env, "MU": MU, "MU_HOME": str(muhome), "MAIL_DIR": str(maildir), "MAIL_FORGOTTEN": str(forgotten), "MAIL_LOCK": str(tmp / ".lock")}
+mod.FORGOTTEN = forgotten
+
+
+def oracle_mail(*args, stdin=""):
+    return subprocess.run([sys.executable, "-I", str(ORACLE_MAIL), *args], env=mail_env, capture_output=True, text=True, input=stdin, check=False)
+
+
+r = oracle_mail("find", "from:alice")
+check("oracle-mail find lists it", r.returncode == 0 and "Dinner Friday" in r.stdout and "1 found" in r.stdout, r.stdout + r.stderr)
+r = oracle_mail("forget", "from:alice", stdin="n\n")
+check("forget asks, and no means nothing changes", r.returncode == 1 and not forgotten.exists() and search(sender="alice"), r.stdout + r.stderr)
+check("forget with nothing matching says so", oracle_mail("forget", "--yes", "from:nobody").returncode == 1)
+r = oracle_mail("forget", "--yes", "from:alice")
+check("forget deletes it", r.returncode == 0 and not any((maildir / gmail / "cur").glob("1001.1,U=1*")), r.stdout + r.stderr)
+check("and keeps its message id", forgotten.read_text() == "1001.1,U=1@example.com\n", forgotten.read_text())
+check("and mu doesn't know it any more", subprocess.run([MU, "find", f"--muhome={muhome}", "--", "from:alice"], capture_output=True, env=env).returncode == 2)
+check("the agent doesn't see it", search(sender="alice", days=1000) == [])
+check("oracle-mail forgotten lists it", oracle_mail("forgotten").stdout.split() == ["1001.1,U=1@example.com"])
+# a copy turns up again in another folder (moved on the server)
+put("kbakheat3-gatech/Archive", "3001.9,U=9:2,S", 1, "From: Alice <alice@example.com>\nTo: kbakheat@gmail.com\nSubject: Dinner Friday", "Are we still on for Friday?")
+again = maildir / "kbakheat3-gatech/Archive/cur/3001.9,U=9:2,S"
+again.write_text(again.read_text().replace("Message-ID: <3001.9,U=9@example.com>", "Message-ID: <1001.1,U=1@example.com>"))
+subprocess.run([MU, "index", f"--muhome={muhome}", "--quiet"], check=True, env=env)
+check("a copy that comes back is hidden from the agent", search(sender="alice") == [])
+check("and can't be read by id", refused(mod._read, "kbakheat3-gatech/Archive/3001.9,U=9"))
+r = oracle_mail("purge")
+check("purge deletes the copy", r.returncode == 0 and not again.exists() and "purged 1" in r.stdout, r.stdout + r.stderr)
+check("the rest is untouched", {m["subject"] for m in search(days=1000)} == {"Your statement", "Grades", "Long ago"}, search(days=1000))
 
 mod.MU_HOME = str(tmp / "empty")
 check("search before the first index says so", refused(search))
