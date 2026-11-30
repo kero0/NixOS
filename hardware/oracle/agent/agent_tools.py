@@ -271,43 +271,6 @@ def local_only(request: Request) -> bool:
     return len(got) >= 32 and hmac.compare_digest(got, LOCAL_TOKEN)
 
 
-# events from home assistant start jobs: a file per job in the triggers dir,
-# which a systemd path unit turns into a run. no dbus or privileges needed here
-TRIGGER_DIR = Path(os.environ.get("TRIGGER_DIR", STATE / "triggers"))
-TRIGGER_JOBS = {j for j in os.environ.get("TRIGGER_JOBS", "").split(",") if j}
-TRIGGER_FROM = {h for h in os.environ.get("TRIGGER_FROM", "").split(",") if h}
-TRIGGER_EVERY = float(os.environ.get("TRIGGER_EVERY", "300"))
-last_trigger: dict[str, float] = {}
-
-
-async def trigger(request: Request) -> JSONResponse:
-    token = secret("trigger-token")
-    got = request.headers.get("authorization", "")
-    if not token or not hmac.compare_digest(got, f"Bearer {token}"):
-        return JSONResponse({"error": "unauthorized"}, status_code=401)
-    if request.client is None or request.client.host not in TRIGGER_FROM:
-        return JSONResponse({"error": "not from here"}, status_code=403)
-    job = request.path_params["job"]
-    if job not in TRIGGER_JOBS:
-        return JSONResponse({"error": "no such job"}, status_code=404)
-    if time.time() - last_trigger.get(job, 0) < TRIGGER_EVERY:
-        return JSONResponse({"error": "ran recently"}, status_code=429)
-    event = ""
-    if int(request.headers.get("content-length") or 0):
-        try:
-            body = await request.json()
-            event = str(body.get("event", "")) if isinstance(body, dict) else ""
-        except ValueError:
-            return JSONResponse({"error": "body is json"}, status_code=400)
-    if len(event) > 300:
-        return JSONResponse({"error": "event is up to 300 characters"}, status_code=400)
-    TRIGGER_DIR.mkdir(parents=True, exist_ok=True)
-    write_new(TRIGGER_DIR / job, " ".join(event.split()), 0o660)
-    last_trigger[job] = time.time()
-    log.info("trigger %s: %s", job, clip(event, 100))
-    return JSONResponse({"started": job})
-
-
 async def local_pending(request: Request) -> JSONResponse:
     if not local_only(request):
         return JSONResponse({"error": "local only"}, status_code=403)
@@ -839,7 +802,6 @@ def app() -> Starlette:
         routes=[
             Route("/approval/{rid}/{token}/{answer}", approval_endpoint, methods=["POST"]),
             Route("/local/pending", local_pending),
-            Route("/trigger/{job}", trigger, methods=["POST"]),
             Route("/local/answer/{rid}/{answer}", local_answer, methods=["POST"]),
             Mount("/", app=guarded),
         ],

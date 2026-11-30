@@ -104,9 +104,6 @@ proc = subprocess.Popen(
         "APPROVAL_TIMEOUT": "3",
         "SEARXNG_URL": f"http://127.0.0.1:{fake_port}",
         "EMBED_URL": f"http://127.0.0.1:{fake_port}/v1/embeddings",
-        "TRIGGER_TOKEN": "trig",
-        "TRIGGER_JOBS": "home",
-        "TRIGGER_FROM": "127.0.0.1",
         "LLM_KEY": "k",
     },
 )
@@ -152,18 +149,6 @@ async def main() -> None:
         check(f"host check passes {host.split(':')[1] == '8021' and 'the public port' or 'the real port'}", r.status_code == 200, f"{r.status_code} {r.text[:100]}")
     r = httpx.post(f"{URL}/mcp", json={}, headers={"Authorization": f"Bearer {TOKEN}", "Host": "evil.example"})
     check("dns rebinding host is rejected", r.status_code in (400, 421), str(r.status_code))
-
-    # triggers from home assistant
-    def trig(job, token="trig", **body):
-        return httpx.post(f"{URL}/trigger/{job}", headers={"Authorization": f"Bearer {token}"}, json=body or None)
-
-    check("trigger: no token is refused", httpx.post(f"{URL}/trigger/home").status_code == 401)
-    check("trigger: the mcp token isn't the trigger token", trig("home", token=TOKEN).status_code == 401)
-    check("trigger: unknown jobs are refused", trig("morning").status_code == 404)
-    check("trigger: long events are refused", trig("home", event="x" * 400).status_code == 400)
-    r = trig("home", event="arrived  home\nat 18:02")
-    check("trigger: starts the job", r.status_code == 200 and (Path(state) / "triggers" / "home").read_text() == "arrived home at 18:02", f"{r.status_code} {r.text}")
-    check("trigger: not again within 5 minutes", trig("home", event="again").status_code == 429)
 
     client = httpx2_client()
     async with streamable_http_client(f"{URL}/mcp", http_client=client) as (read, write):
@@ -250,13 +235,6 @@ async def approvals() -> None:
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
     from starlette.testclient import TestClient
-
-    from starlette.testclient import TestClient as TC
-
-    os.environ.update({"TRIGGER_TOKEN": "trig"})
-    mod.TRIGGER_JOBS, mod.TRIGGER_FROM = {"home"}, {"10.5.10.229"}
-    tc = TC(mod.Starlette(routes=[mod.Route("/trigger/{job}", mod.trigger, methods=["POST"])]))
-    check("trigger: only from home assistant's address", tc.post("/trigger/home", headers={"Authorization": "Bearer trig"}).status_code == 403)
 
     check("local token: an empty file is remade", len(mod.LOCAL_TOKEN) == 64 and (Path(st) / "local-token").read_text().strip() == mod.LOCAL_TOKEN)
 

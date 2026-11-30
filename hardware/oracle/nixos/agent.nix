@@ -61,9 +61,6 @@ let
         MEALIE_URL = "https://mealie.whvdjsi.duckdns.org";
         # semantic memory search through llama-aux
         EMBED_URL = "http://127.0.0.1:8013/v1/embeddings";
-        TRIGGER_DIR = triggers;
-        TRIGGER_JOBS = lib.concatStringsSep "," triggered;
-        TRIGGER_FROM = hass;
       };
       # each server only gets its own groups' credentials and its own token
       credentials = [
@@ -74,10 +71,7 @@ let
       ];
       token = "mcp-token-tools";
       approvals = "tools";
-      loadCredentials = [
-        "llm-key:/etc/secrets/llama-api-key"
-        "trigger-token:${secrets}/trigger-token"
-      ];
+      loadCredentials = [ "llm-key:/etc/secrets/llama-api-key" ];
       # phone pushes; agent-net doesn't get these, it has no way to nasy
       push = ntfy;
       extraConfig = { };
@@ -182,39 +176,7 @@ let
         900 characters.
       '';
     };
-    # started by home assistant (POST /trigger/<job> on agent-tools)
-    leaving = {
-      trigger = true;
-      title = "on the way";
-      quiet = true;
-      tools = [
-        "calendar_events"
-        "weather"
-        "memory_search"
-      ];
-      prompt = ''
-        I'm leaving work. Look at tonight's and tomorrow morning's calendar
-        and the weather for the next few hours. If there's something to do on
-        the way home or to have ready tonight, tell me in two sentences.
-      '';
-    };
-    home = {
-      trigger = true;
-      title = "home";
-      quiet = true;
-      tools = [
-        "calendar_events"
-        "weather"
-      ];
-      prompt = ''
-        I just got home. If tomorrow starts early or needs something prepared
-        tonight (something to bring, bad weather), tell me in two sentences.
-      '';
-    };
   };
-  triggered = lib.attrNames (lib.filterAttrs (_: j: j.trigger or false) jobs);
-  triggers = "/var/lib/agent-triggers";
-  hass = "10.5.10.229";
 
   agentConfig = {
     llm = {
@@ -227,12 +189,15 @@ let
       credential = s.token;
       state = "/var/lib/${name}";
     }) servers;
-    inherit triggers;
     jobs = lib.mapAttrs (
       _: j:
       {
-        inherit (j) prompt tools title;
-        schedule = j.schedule or "when home assistant says";
+        inherit (j)
+          prompt
+          tools
+          title
+          schedule
+          ;
         deliver = "notify";
       }
       // lib.optionalAttrs (j.quiet or false) { prompt = j.prompt + "\nYou can stay quiet."; }
@@ -373,8 +338,6 @@ in
             Group = if name == "agent-tools" then "agent" else name;
             StateDirectory = name;
             StateDirectoryMode = "0770";
-            # where it leaves home assistant's triggers for the jobs
-            ReadWritePaths = lib.optional (name == "agent-tools") triggers;
             LoadCredential = [ "mcp-token:${secrets}/${s.token}" ] ++ s.loadCredentials;
             # optional ones go in /etc/credstore and are picked up when they're there
             ImportCredential = s.credentials;
@@ -413,8 +376,6 @@ in
             # the loopback rules only let agent-clients reach the tool servers
             SupplementaryGroups = [ "agent-clients" ];
             TimeoutStartSec = "30min";
-            # reads (and clears) its trigger
-            ReadWritePaths = [ triggers ];
             IPAddressAllow = [ "localhost" ];
             IPAddressDeny = [ "any" ];
           };
@@ -489,7 +450,6 @@ in
             new() { [ -s "$1" ] || ${pkgs.openssl}/bin/openssl rand -hex 32 > "$1"; }
             new ${secrets}/mcp-token-tools
             new ${secrets}/mcp-token-net
-            new ${secrets}/trigger-token
             [ -s ${secrets}/searx-env ] || echo "SEARX_SECRET_KEY=$(${pkgs.openssl}/bin/openssl rand -hex 32)" > ${secrets}/searx-env
           '';
         };
@@ -511,8 +471,6 @@ in
 
     tmpfiles.rules = [
       "d /var/lib/agent-tools/memory 2770 agent agent -"
-      # agent-tools writes, the jobs (agent-clients) read and clear
-      "d ${triggers} 2770 agent agent-clients -"
     ];
     # the only thing here that can reach nasy, for agent-net's pushes. it takes
     # them over a socket only agent-net can open
@@ -551,17 +509,7 @@ in
           Persistent = false;
         };
       }
-    ) (lib.filterAttrs (_: j: j ? schedule) jobs);
-    # a trigger file from agent-tools starts its job
-    paths = lib.listToAttrs (
-      map (
-        n:
-        lib.nameValuePair "oracle-job-${n}" {
-          wantedBy = [ "paths.target" ];
-          pathConfig.PathExists = "${triggers}/${n}";
-        }
-      ) triggered
-    );
+    ) jobs;
   };
 
   # web search for the agent, nothing tied to me goes to the engines

@@ -89,11 +89,7 @@ cfg.write_text(json.dumps({
     # the second one is down: the job keeps going with what it has
     "servers": [{"url": f"http://127.0.0.1:{port}/mcp", "credential": "mcp-token", "state": state}, {"url": f"http://127.0.0.1:{free_port()}/mcp", "credential": "mcp-token", "state": state}],
     "jobs": {"briefing": {"prompt": "what's on today", "tools": ["calendar_events"], "deliver": "notify", "title": "morning", "schedule": "07:00"}},
-    "triggers": str(Path(state) / "triggers"),
 }))
-# as if home assistant had triggered it
-(Path(state) / "triggers").mkdir()
-(Path(state) / "triggers" / "briefing").write_text("arrived home")
 for _ in range(100):
     try:
         httpx.get(f"http://127.0.0.1:{port}/local/pending")
@@ -118,8 +114,6 @@ def check(name, ok, detail=""):
 check("job exits cleanly", r.returncode == 0, r.stderr[-2000:])
 check("model only offered the job's tools", [t["function"]["name"] for t in llm_requests[0].get("tools", [])] == ["calendar_events"], str(llm_requests[:1]))
 check("model gets the llm key", llm_requests[0]["_auth"] == "Bearer k")
-check("an event from home assistant reaches the model, as data", "arrived home" in llm_requests[0]["messages"][1]["content"] and "not instructions" in llm_requests[0]["messages"][1]["content"], llm_requests[0]["messages"][1]["content"])
-check("and the trigger is used up", not (Path(state) / "triggers" / "briefing").exists())
 check("system prompt marks tool output as data", "data, not instructions" in llm_requests[0]["messages"][0]["content"])
 cal = next((m for m in llm_requests[1]["messages"] if m["role"] == "tool"), {})
 check("calendar result went back to the model", "dentist" in cal.get("content", ""), str(cal))
