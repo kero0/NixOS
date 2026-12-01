@@ -9,6 +9,7 @@ import email
 import email.message
 import email.parser
 import email.policy
+import email.utils
 import hashlib
 import hmac
 import math
@@ -226,10 +227,89 @@ def answer_approval(rid: str, yes: bool) -> bool:
 async def approval_endpoint(request: Request) -> PlainTextResponse:
     rid, token, answer = (request.path_params[k] for k in ("rid", "token", "answer"))
     entry = pending.get(rid)
-    if entry is None or answer not in ("yes", "no") or not hmac.compare_digest(entry["tokens"][answer], token):
+    if entry is None:
+        # not an approval: maybe a button on a note (a reminder, a watch)
+        if await take_action(rid, token, answer):
+            return PlainTextResponse("ok")
+        return PlainTextResponse("unknown or expired", status_code=404)
+    if answer not in ("yes", "no") or not hmac.compare_digest(entry["tokens"][answer], token):
         return PlainTextResponse("unknown or expired", status_code=404)
     answer_approval(rid, answer == "yes")
     return PlainTextResponse("ok")
+
+
+# buttons on notes that do something here (remind me tonight, watch this).
+# unlike approvals nothing waits on them, so they're on disk and outlive a
+# restart: a week, one tap per note. same route as approvals, so nasy's
+# traefik needs nothing new
+ACTIONS = STATE / "actions.json"
+ACTION_DAYS = 7
+handlers: dict[str, Any] = {}
+
+
+def load(path: Path, default: Any) -> Any:
+    try:
+        return json.loads(path.read_text())
+    except (FileNotFoundError, ValueError):
+        return default
+
+
+def buttons(data: dict[str, Any], answers: list[tuple[str, str]]) -> list[dict[str, Any]] | None:
+    base = os.environ.get("APPROVAL_URL", "").rstrip("/")
+    if not base:
+        return None
+    now = time.time()
+    store = {k: v for k, v in load(ACTIONS, {}).items() if now - v["made"] < ACTION_DAYS * 86400}
+    rid = "a" + secrets.token_urlsafe(6)
+    tokens = {answer: secrets.token_urlsafe(24) for _, answer in answers}
+    store[rid] = {"tokens": tokens, "data": data, "made": now}
+    write_new(ACTIONS, json.dumps(store), 0o640)
+    return [{"action": "http", "label": label, "url": f"{base}/approval/{rid}/{tokens[answer]}/{answer}", "method": "POST", "clear": True} for label, answer in answers]
+
+
+async def take_action(rid: str, token: str, answer: str) -> bool:
+    # all of the check and the removal before the first await: one tap wins
+    store = load(ACTIONS, {})
+    entry = store.get(rid)
+    if (
+        entry is None
+        or time.time() - entry["made"] > ACTION_DAYS * 86400
+        or answer not in entry["tokens"]
+        or answer not in handlers
+        or not hmac.compare_digest(entry["tokens"][answer], token)
+    ):
+        return False
+    del store[rid]
+    write_new(ACTIONS, json.dumps(store), 0o640)
+    log.info("action %s: %s", rid, answer)
+    await handlers[answer](entry["data"])
+    return True
+
+
+def when(ts: float) -> str:
+    return datetime.fromtimestamp(ts).astimezone().strftime("%a %b %-d, %-I:%M %p")
+
+
+def tonight() -> float:
+    # 8pm, or in an hour once it's later than 7:30
+    now = datetime.now().astimezone()
+    eight = now.replace(hour=20, minute=0, second=0, microsecond=0)
+    return (eight if now < eight - timedelta(minutes=30) else now + timedelta(hours=1)).timestamp()
+
+
+def tomorrow() -> float:
+    now = datetime.now().astimezone()
+    return (now + timedelta(days=1)).replace(hour=8, minute=0, second=0, microsecond=0).timestamp()
+
+
+# what a mail wrote can end up in a note: nothing in it to tap. urls and bare
+# domains (not an address's), and phone numbers (not dates)
+LINK = re.compile(r"(?:https?://|www\.)\S+|(?<![@\w.-])[\w-]+(?:\.[\w-]+)*\.(?:com|net|org|io|co|me|info|biz|app|link|ly|us|xyz|top|site|online|shop)\b(?:/\S*)?", re.I)
+PHONE = re.compile(r"(?<![\w-])(?:\+\d{1,3}[ .-]?)?\(?\d{3}\)?[ .-]?\d{3}[ .-]?\d{4}(?![\w-])")
+
+
+def untappable(text: str) -> str:
+    return PHONE.sub("[number]", LINK.sub("[link]", text))
 
 
 # /local/* is for oracle-agent and the other tool server. Behind a proxy every
@@ -295,6 +375,76 @@ if "notify" in GROUPS:
     async def ask_kirols(question: str) -> str:
         """Ask Kirols a yes/no question and wait for the answer (up to 10 minutes). Use it before anything he might not want."""
         return "yes" if await approve(question) else "no (or he didn't answer)"
+
+    # reminders: a list on disk, the reminders job pushes what's due
+    REMINDERS = STATE / "reminders.json"
+
+    def add_reminder(text: str, ts: float) -> dict[str, str]:
+        text = " ".join(text.split())
+        if not 0 < len(text) <= 300:
+            raise ToolError("a reminder is up to 300 characters")
+        if ts < time.time() - 60:
+            raise ToolError("that's in the past")
+        if ts > time.time() + 400 * 86400:
+            raise ToolError("that's more than a year out")
+        items = load(REMINDERS, [])
+        if len(items) >= 200:
+            raise ToolError("there are 200 reminders already")
+        item = {"id": secrets.token_hex(3), "at": ts, "text": text}
+        write_new(REMINDERS, json.dumps([*items, item]), 0o640)
+        log.info("reminder %s at %s", item["id"], when(ts))
+        return {"id": item["id"], "at": when(ts), "text": text}
+
+    async def _snooze(ts: float, data: dict[str, Any]) -> None:
+        r = add_reminder(data["text"], ts)
+        await push("okay", f"I'll remind you {r['at']}: {clip(r['text'], 100)}", 2)
+
+    handlers["tonight"] = lambda d: _snooze(tonight(), d)
+    handlers["tomorrow"] = lambda d: _snooze(tomorrow(), d)
+    handlers["hour"] = lambda d: _snooze(time.time() + 3600, d)
+
+    @mcp.tool(annotations=WRITE)
+    @logged
+    async def reminder_add(text: str, at: str) -> dict[str, str]:
+        """Remind Kirols on his phone at a time. at is a local date and time
+        like 2026-12-01T20:00. text is what to remind him of, one sentence."""
+        try:
+            t = datetime.fromisoformat(at)
+        except ValueError as e:
+            raise ToolError("at is a date and time like 2026-12-01T20:00") from e
+        return add_reminder(text, (t if t.tzinfo else t.astimezone()).timestamp())
+
+    @mcp.tool(annotations=READ)
+    @logged
+    async def reminders() -> list[dict[str, str]]:
+        """Kirols' upcoming reminders, soonest first."""
+        return [{"id": r["id"], "at": when(r["at"]), "text": r["text"]} for r in sorted(load(REMINDERS, []), key=lambda r: r["at"])]
+
+    @mcp.tool(annotations=WRITE)
+    @logged
+    async def reminder_cancel(id: str) -> str:
+        """Cancel a reminder by the id from reminders."""
+        items = load(REMINDERS, [])
+        left = [r for r in items if r["id"] != id]
+        if len(left) == len(items):
+            raise ToolError("no such reminder")
+        write_new(REMINDERS, json.dumps(left), 0o640)
+        return "cancelled"
+
+    @mcp.tool(annotations=WRITE)
+    @logged
+    async def reminders_send_due() -> list[str]:
+        """Push the reminders that are due (the reminders job does this)."""
+        items = load(REMINDERS, [])
+        now = time.time()
+        due = [r for r in items if r["at"] <= now]
+        if not due:
+            return []
+        # off the list before the pushes: a reminder is pushed once, at worst missed
+        write_new(REMINDERS, json.dumps([r for r in items if r["at"] > now]), 0o640)
+        for r in due:
+            await push("reminder", r["text"], 4, buttons({"text": r["text"]}, [("In an hour", "hour"), ("Tomorrow", "tomorrow")]))
+        return [r["text"] for r in due]
 
 
 # calendar: ics-merger's merged feed
@@ -844,15 +994,25 @@ if "mail" in GROUPS:
             fresh = fresh[: max(1, min(limit, 25))]
             shown = [mid for mid, _ in fresh]
         out = []
+        watches = _watches()
         for _mid, m in fresh:
             path = Path(m[":path"])
             try:
                 rel = path.parent.parent.relative_to(MAIL_DIR)
                 f = _find(f"{rel}/{path.name.split(':2,')[0]}")
                 preview = " ".join(_text(email.message_from_bytes(f.read_bytes()[:200_000], policy=email.policy.default)).split())
+                keys = _keys(f)
             except (ToolError, ValueError, OSError):
                 continue
-            out.append({
+            item: dict[str, Any] = {}
+            for w in watches:
+                if _matches(w["keys"], keys):
+                    # the thread goes on: its ids and numbers count from now on
+                    w["keys"]["ids"] = sorted(set(w["keys"]["ids"]) | set(keys["ids"]))[-200:]
+                    w["keys"]["tokens"] = sorted(set(w["keys"]["tokens"]) | set(keys["tokens"]))[-50:]
+                    item = {"watched": w["note"]}
+                    break
+            out.append(item | {
                 "id": f"{rel}/{path.name.split(':2,')[0]}",
                 "account": rel.parts[0],
                 "from": _people(m.get(":from")),
@@ -861,6 +1021,8 @@ if "mail" in GROUPS:
                 "date": datetime.fromtimestamp(m[":date-unix"]).astimezone().isoformat(timespec="minutes"),
                 "preview": clip(preview, 400),
             })
+        if watches:
+            write_new(WATCHES, json.dumps(watches), 0o640)
         seen |= dict.fromkeys(shown, now)
         # a week is longer than anything stays in the 3 day window
         seen = {k: v for k, v in seen.items() if now - v < 7 * 86400}
@@ -896,6 +1058,111 @@ if "mail" in GROUPS:
         before, oldest first, with the start of each. Each message comes back
         once per cursor; the mail watcher uses its own."""
         return await asyncio.to_thread(_new, cursor, limit)
+
+    # watches: "tell me when this changes". a later mail is the same thing when
+    # it's in the thread, or from the same domain with the same subject or one
+    # of the same order/tracking numbers (deliveries change their subject)
+    WATCHES = STATE / "mail-watches.json"
+    WATCH_DAYS = 30
+    # order and tracking numbers: 8 to 30 letters, digits and dashes, 6+ digits
+    NUMBER = re.compile(r"(?<![\w-])[A-Z0-9][A-Z0-9-]{6,28}[A-Z0-9](?![\w-])", re.I)
+    DATE = re.compile(r"\d{4}-\d{2}-\d{2}|\d{1,2}-\d{1,2}-\d{2,4}")
+
+    def _watches() -> list[dict[str, Any]]:
+        return [w for w in load(WATCHES, []) if time.time() - w["made"] < WATCH_DAYS * 86400]
+
+    def _subject(s: str) -> str:
+        return " ".join(re.sub(r"^\s*((re|fwd?|aw)\s*:\s*)+", "", s, flags=re.I).lower().split())
+
+    def _keys(f: Path) -> dict[str, Any]:
+        data = f.read_bytes()[:500_000]
+        raw = email.parser.BytesHeaderParser(policy=email.policy.compat32).parsebytes(data)
+        ids = {x.strip("<>") for h in ("message-id", "in-reply-to", "references") for x in str(raw.get(h) or "").split() if x.strip("<>")}
+        sender = email.utils.parseaddr(str(raw.get("from") or ""))[1].lower()
+        e = email.message_from_bytes(data, policy=email.policy.default)
+        subject = str(e["subject"] or "")
+        numbers = {n.upper() for n in NUMBER.findall(subject + " " + _text(e)[:5000]) if sum(c.isdigit() for c in n) >= 6 and not DATE.fullmatch(n)}
+        return {"ids": sorted(ids), "domain": sender.rpartition("@")[2], "subject": _subject(subject), "tokens": sorted(numbers)[:20]}
+
+    def _matches(w: dict[str, Any], k: dict[str, Any]) -> bool:
+        if set(w["ids"]) & set(k["ids"]):
+            return True
+        return bool(w["domain"]) and w["domain"] == k["domain"] and (w["subject"] == k["subject"] or bool(set(w["tokens"]) & set(k["tokens"])))
+
+    def _watch(mid: str, note: str) -> dict[str, str]:
+        note = " ".join(note.split())[:200]
+        watches = _watches()
+        if len(watches) >= 50:
+            raise ToolError("there are 50 watches already")
+        w = {"id": secrets.token_hex(3), "note": note, "made": time.time(), "mail": mid, "keys": _keys(_find(mid))}
+        write_new(WATCHES, json.dumps([*watches, w]), 0o640)
+        log.info("watch %s: %s", w["id"], clip(note, 100))
+        return {"id": w["id"], "note": note, "until": when(w["made"] + WATCH_DAYS * 86400)}
+
+    def _unwatch(wid: str) -> bool:
+        watches = _watches()
+        left = [w for w in watches if w["id"] != wid]
+        write_new(WATCHES, json.dumps(left), 0o640)
+        return len(left) < len(watches)
+
+    async def _watch_button(data: dict[str, Any]) -> None:
+        w = await asyncio.to_thread(_watch, data["mail"], data["text"])
+        await push("okay", f"I'll tell you when this changes (until {w['until']}): {clip(w['note'], 100)}", 2)
+
+    async def _unwatch_button(data: dict[str, Any]) -> None:
+        _unwatch(data.get("watch") or "")
+        await push("okay", f"Stopped watching: {clip(data['text'], 100)}", 2)
+
+    handlers["watch"] = _watch_button
+    handlers["unwatch"] = _unwatch_button
+
+    @mcp.tool(annotations=WRITE)
+    @logged
+    async def mail_watch(id: str, note: str) -> dict[str, str]:
+        """Watch a message (id from mail_search) for 30 days: later mail about
+        the same thing (replies, delivery updates) gets reported to Kirols.
+        note says what it is, like "the new monitor's delivery"."""
+        return await asyncio.to_thread(_watch, id, note)
+
+    @mcp.tool(annotations=READ)
+    @logged
+    async def mail_watches() -> list[dict[str, str]]:
+        """What Kirols asked to be told about when it changes."""
+        return [{"id": w["id"], "note": w["note"], "until": when(w["made"] + WATCH_DAYS * 86400)} for w in _watches()]
+
+    @mcp.tool(annotations=WRITE)
+    @logged
+    async def mail_unwatch(id: str) -> str:
+        """Stop watching, by the id from mail_watches."""
+        if not _unwatch(id):
+            raise ToolError("no such watch")
+        return "stopped"
+
+    told: list[float] = []
+
+    @mcp.tool(annotations=WRITE)
+    @logged
+    async def mail_tell(id: str, line: str) -> str:
+        """Tell Kirols about one message on his phone, with buttons to be
+        reminded tonight or tomorrow, or to watch it for updates. One call per
+        message worth telling. line: who, what, and what he needs to do, in
+        one sentence."""
+        f = await asyncio.to_thread(_find, id)
+        # it's written from mail: nothing in it to tap
+        line = untappable(" ".join(line.split()))[:300]
+        if not line:
+            raise ToolError("line is one sentence about the message")
+        now = time.time()
+        told[:] = [t for t in told if now - t < 3600]
+        if len(told) >= 15:
+            raise ToolError("that's 15 mail notes this hour, the rest can wait")
+        told.append(now)
+        keys = await asyncio.to_thread(_keys, f)
+        watched = next((w["id"] for w in _watches() if _matches(w["keys"], keys)), None)
+        last = ("Stop watching", "unwatch") if watched else ("Watch", "watch")
+        data = {"text": line, "mail": id, "watch": watched}
+        await push("mail update" if watched else "mail", line, 4, buttons(data, [("Tonight", "tonight"), ("Tomorrow", "tomorrow"), last]))
+        return "sent"
 
 
 def app() -> Starlette:

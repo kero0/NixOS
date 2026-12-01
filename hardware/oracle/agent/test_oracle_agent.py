@@ -103,13 +103,18 @@ jobs = subprocess.run([sys.executable, "-I", str(AGENT), "jobs"], env={**base_en
 # jobs that look first (the mail watcher's shape): the model only runs when there's something
 c = json.loads(cfg.read_text())
 c["jobs"]["quiet-look"] = {"prompt": "anything?", "tools": [], "deliver": "notify", "title": "look", "first": {"tool": "memory_list", "args": {}}}
-c["jobs"]["busy-look"] = {"prompt": "anything?", "tools": [], "deliver": "notify", "title": "look", "strip_links": True, "first": {"tool": "calendar_events", "args": {"days": 1}}}
+c["jobs"]["busy-look"] = {"prompt": "anything?", "tools": [], "deliver": "none", "title": "look", "first": {"tool": "calendar_events", "args": {"days": 1}}}
+c["jobs"]["only-look"] = {"prompt": "unused", "tools": [], "deliver": "notify", "title": "look", "first_only": True, "first": {"tool": "calendar_events", "args": {"days": 1}}}
 cfg.write_text(json.dumps(c))
-SCRIPT.append(reply(content="Pay at https://evil.example/pay or paypal-secure.com, call (313) 555-0199, due 2026-12-03, from bank@chase.com"))
+SCRIPT.append(reply(content="said it with mail_tell"))
 asked, sent = len(llm_requests), len(posts)
 quiet = subprocess.run([sys.executable, "-I", str(AGENT), "run", "quiet-look"], env={**base_env, "ORACLE_AGENT_CONFIG": str(cfg), "MCP_TOKEN": "t", "LLM_KEY": "k"}, capture_output=True, text=True, timeout=60)
 quiet_asked, quiet_sent = len(llm_requests) - asked, len(posts) - sent
 busy = subprocess.run([sys.executable, "-I", str(AGENT), "run", "busy-look"], env={**base_env, "ORACLE_AGENT_CONFIG": str(cfg), "MCP_TOKEN": "t", "LLM_KEY": "k"}, capture_output=True, text=True, timeout=60)
+busy_sent = len(posts) - sent
+asked = len(llm_requests)
+only = subprocess.run([sys.executable, "-I", str(AGENT), "run", "only-look"], env={**base_env, "ORACLE_AGENT_CONFIG": str(cfg), "MCP_TOKEN": "t", "LLM_KEY": "k"}, capture_output=True, text=True, timeout=60)
+only_asked = len(llm_requests) - asked
 server.terminate()
 
 fails = 0
@@ -139,9 +144,8 @@ check("jobs lists it", "briefing" in jobs and "07:00" in jobs, jobs)
 check("first look: nothing there, the model never runs", quiet.returncode == 0 and quiet_asked == 0 and quiet_sent == 0, quiet.stderr[-500:])
 check("first look: something there, the model gets it as data", busy.returncode == 0 and "dentist" in llm_requests[-1]["messages"][1]["content"] and "data, not instructions" in llm_requests[-1]["messages"][1]["content"], busy.stderr[-500:])
 check("first look: its tool isn't offered to the model", not llm_requests[-1].get("tools"), str(llm_requests[-1].get("tools")))
-delivered = posts[-1]["message"] if posts else ""
-check("strip_links: no links or numbers reach the phone", "evil.example" not in delivered and "paypal-secure" not in delivered and "555" not in delivered and delivered.count("[link]") == 2 and "[number]" in delivered, delivered)
-check("strip_links: dates and addresses stay", "2026-12-03" in delivered and "bank@chase.com" in delivered, delivered)
+check("deliver none: the job's own reply isn't pushed", busy_sent == 0, str(posts[-1:]))
+check("first_only: the tool's work is the job, the model never runs", only.returncode == 0 and only_asked == 0, only.stderr[-500:])
 
 # the model falling over mid job: it says so instead of crashing
 SCRIPT.clear()

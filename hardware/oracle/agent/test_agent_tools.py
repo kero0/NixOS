@@ -155,7 +155,7 @@ async def main() -> None:
         async with ClientSession(read, write) as session:
             await session.initialize()
             tools = {t.name: t for t in (await session.list_tools()).tools}
-            check("only enabled groups", set(tools) == {"calendar_events", "notify", "ask_kirols", "memory_list", "memory_read", "memory_search", "memory_remember", "memory_forget", "web_search"}, str(sorted(tools)))
+            check("only enabled groups", set(tools) == {"calendar_events", "notify", "ask_kirols", "memory_list", "memory_read", "memory_search", "memory_remember", "memory_forget", "web_search", "reminder_add", "reminders", "reminder_cancel", "reminders_send_due"}, str(sorted(tools)))
             check("read tools are marked read-only", all(tools[n].annotations.read_only_hint for n in ("calendar_events", "memory_read", "memory_search", "memory_list")))
             check("write tools aren't", not tools["memory_remember"].annotations.read_only_hint and not tools["notify"].annotations.read_only_hint)
 

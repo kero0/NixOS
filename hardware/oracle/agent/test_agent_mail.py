@@ -10,6 +10,7 @@ import subprocess
 import sys
 import tempfile
 import time
+from datetime import datetime, timedelta
 from email.utils import formatdate
 from pathlib import Path
 
@@ -54,7 +55,7 @@ env = {**os.environ, "HOME": str(tmp)}
 for args in (["init", f"--muhome={muhome}", f"--maildir={maildir}", "--my-address=kbakheat@gmail.com", "--quiet"], ["index", f"--muhome={muhome}", "--quiet"]):
     subprocess.run([MU, *args], check=True, env=env)
 
-os.environ.update({"AGENT_TOOLS": "mail", "AGENT_STATE": str(tmp / "state"), "MAIL_DIR": str(maildir), "MU_HOME": str(muhome), "MU": MU})
+os.environ.update({"AGENT_TOOLS": "mail,notify", "APPROVAL_URL": "https://oracle.example/tools", "AGENT_STATE": str(tmp / "state"), "MAIL_DIR": str(maildir), "MU_HOME": str(muhome), "MU": MU})
 spec = importlib.util.spec_from_file_location("agent_tools", TOOLS)
 mod = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(mod)
@@ -154,6 +155,90 @@ check("mail_new: its id works with mail_read", r and "Friday" in mod._read(r[0][
 check("mail_new: each message once", mod._new("watch", 25) == [])
 check("mail_new: another cursor has its own state", mod._new("other", 25) == [])
 check("mail_new: bad cursor names are refused", refused(mod._new, "../x", 25) and refused(mod._new, "", 25))
+
+# replies: buttons on the notes, reminders and watches
+from urllib.parse import urlparse  # noqa: E402
+
+from starlette.testclient import TestClient  # noqa: E402
+
+pushed: list[dict] = []
+
+
+async def fake_push(title, message, priority=3, actions=None):
+    pushed.append({"title": title, "message": message, "priority": priority, "actions": actions or []})
+    return True
+
+
+mod.push = fake_push
+tc = TestClient(mod.Starlette(routes=[mod.Route("/approval/{rid}/{token}/{answer}", mod.approval_endpoint, methods=["POST"])]))
+
+
+def tap(action, token=None):
+    path = urlparse(action["url"]).path.removeprefix("/tools")
+    if token:
+        path = "/".join([*path.split("/")[:3], token, path.split("/")[4]])
+    return tc.post(path).status_code
+
+
+def arefused(coro) -> bool:
+    try:
+        asyncio.run(coro)
+    except ToolError:
+        return True
+    return False
+
+
+def reindex():
+    subprocess.run([MU, "index", f"--muhome={muhome}", "--quiet"], check=True, env=env)
+
+
+put(gmail, "5001.20,U=20:2,", 0.01, "From: Shop <ship@shop.example>\nTo: kbakheat@gmail.com\nSubject: Your order 112-7654321-1234567 has shipped", "Track it at https://shop.example/t/1Z999AA10123456784 or call 313-555-0199.")
+reindex()
+new = mod._new("watch", 25)
+check("a new delivery mail", [m["subject"] for m in new] == ["Your order 112-7654321-1234567 has shipped"], new)
+asyncio.run(mod.mail_tell(new[0]["id"], "Shop: your order shipped, track it at https://shop.example/t/x or call 313-555-0199"))
+note = pushed[-1]
+check("mail_tell: one note, three buttons", note["title"] == "mail" and [a["label"] for a in note["actions"]] == ["Tonight", "Tomorrow", "Watch"], note)
+check("mail_tell: nothing in it to tap", "shop.example" not in note["message"] and "555" not in note["message"] and "[link]" in note["message"], note["message"])
+check("mail_tell: only for real mail ids", arefused(mod.mail_tell("../x", "hi")))
+watch = note["actions"][2]
+check("a wrong token does nothing", tap(watch, token="x" * 32) == 404 and mod._watches() == [])
+check("Watch: watches it", tap(watch) == 200 and len(mod._watches()) == 1 and pushed[-1]["title"] == "okay", pushed[-1])
+check("a button works once", tap(watch) == 404 and len(mod._watches()) == 1)
+check("mail_watches lists it", [w["note"] for w in asyncio.run(mod.mail_watches())] == [note["message"]])
+
+put(gmail, "5002.21,U=21:2,", 0.005, "From: Shop <ship@shop.example>\nTo: kbakheat@gmail.com\nSubject: Out for delivery today", "Order 112-7654321-1234567 is out for delivery.")
+put(gmail, "5003.22,U=22:2,", 0.005, "From: Shop <deals@shop.example>\nTo: kbakheat@gmail.com\nSubject: Big sale", "Half off everything this week, order now.")
+reindex()
+new = {m["subject"]: m for m in mod._new("watch", 25)}
+check("an update with a new subject is matched by its order number", new.get("Out for delivery today", {}).get("watched") == note["message"], new)
+check("other mail from the same shop isn't", "Big sale" in new and "watched" not in new["Big sale"], new)
+asyncio.run(mod.mail_tell(new["Out for delivery today"]["id"], "Shop: your order is out for delivery today."))
+update = pushed[-1]
+check("the update's note says so and offers to stop", update["title"] == "mail update" and update["actions"][2]["label"] == "Stop watching", update)
+
+stop, later = update["actions"][2], update["actions"][0]
+check("Stop watching: stops", tap(stop) == 200 and mod._watches() == [])
+note2 = asyncio.run(mod.mail_tell(new["Big sale"]["id"], "Shop: a sale.")) and pushed[-1]
+check("Tonight: a reminder for tonight", tap(note2["actions"][0]) == 200 and [(r["text"], r["at"]) for r in asyncio.run(mod.reminders())] == [("Shop: a sale.", mod.when(mod.tonight()))], asyncio.run(mod.reminders()))
+check("and says so", pushed[-1]["title"] == "okay" and "remind you" in pushed[-1]["message"], pushed[-1])
+check("once one button is tapped the note's others are spent", tap(later) == 404 and len(asyncio.run(mod.reminders())) == 1)
+
+now = datetime.now()
+check("reminder_add: a bad time is refused", arefused(mod.reminder_add("x", "tonight")))
+check("reminder_add: the past is refused", arefused(mod.reminder_add("x", (now - timedelta(days=1)).isoformat(timespec="minutes"))))
+check("reminder_add: years out is refused", arefused(mod.reminder_add("x", (now + timedelta(days=500)).isoformat(timespec="minutes"))))
+r = asyncio.run(mod.reminder_add("call the dentist", (now - timedelta(seconds=20)).isoformat(timespec="seconds")))
+check("reminder_add: adds it", r["text"] == "call the dentist" and len(asyncio.run(mod.reminders())) == 2, r)
+check("reminders: soonest first", asyncio.run(mod.reminders())[0]["text"] == "call the dentist")
+before = len(pushed)
+check("reminders_send_due: pushes what's due", asyncio.run(mod.reminders_send_due()) == ["call the dentist"] and pushed[-1]["title"] == "reminder" and len(pushed) == before + 1, pushed[-1:])
+check("with snooze buttons", [a["label"] for a in pushed[-1]["actions"]] == ["In an hour", "Tomorrow"])
+check("each reminder once", asyncio.run(mod.reminders_send_due()) == [] and len(asyncio.run(mod.reminders())) == 1)
+check("In an hour: snoozes", tap(pushed[-1]["actions"][0]) == 200 and any(x["text"] == "call the dentist" for x in asyncio.run(mod.reminders())))
+gone = asyncio.run(mod.reminders())[0]["id"]
+check("reminder_cancel: cancels", asyncio.run(mod.reminder_cancel(gone)) == "cancelled" and gone not in {x["id"] for x in asyncio.run(mod.reminders())})
+check("reminder_cancel: unknown ids are refused", arefused(mod.reminder_cancel("nope")))
 
 mod.MU_HOME = str(tmp / "empty")
 check("search before the first index says so", refused(search))

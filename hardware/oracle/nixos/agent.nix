@@ -191,13 +191,14 @@ let
         tool = "mail_new";
         args.cursor = "mail-watch";
       };
+      # it pushes each message itself (mail_tell: with buttons for tonight,
+      # tomorrow and watch, and nothing in it to tap), not one summary
+      deliver = "none";
       tools = [
         "mail_read"
         "memory_search"
+        "mail_tell"
       ];
-      # the message comes from mail: nothing a phishing mail wrote gets onto
-      # the phone as something to tap
-      strip_links = true;
       prompt = ''
         Below is my new unread mail: headers and the start of each message.
         Decide what I'd want to know about now. memory_search "mail" first
@@ -211,11 +212,26 @@ let
         Not worth it: newsletters, marketing, social media, receipts and
         shipping updates that need nothing, automated notifications.
 
-        Use mail_read only when the start isn't enough to tell. If something
-        matters, one line per message: who, what, and what I need to do. At
-        most 5 lines, under 600 characters. Never copy links, phone numbers
-        or codes from the mail.
+        A message with "watched" is an update on something I asked you to
+        watch (the value says what): always tell me, and say what changed.
+
+        Use mail_read only when the start isn't enough to tell. For each
+        message worth telling, call mail_tell once with its id and one
+        sentence: who, what, and what I need to do. Never copy links, phone
+        numbers or codes from the mail. Then reply NOTHING.
       '';
+    };
+    # due reminders, pushed by the tool itself: no model involved
+    reminders = {
+      schedule = "*:0/5";
+      title = "reminder";
+      first = {
+        tool = "reminders_send_due";
+        args = { };
+      };
+      first_only = true;
+      tools = [ ];
+      prompt = "";
     };
   };
 
@@ -239,13 +255,13 @@ let
           title
           schedule
           ;
-        deliver = "notify";
+        deliver = j.deliver or "notify";
       }
       // lib.filterAttrs (
         k: _:
         lib.elem k [
           "first"
-          "strip_links"
+          "first_only"
           "priority"
           "model"
         ]
