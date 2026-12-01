@@ -236,7 +236,7 @@ in
       timerConfig = {
         OnBootSec = "5min";
         # from the end of the last run, so a long first sync never doubles up
-        OnUnitInactiveSec = "15min";
+        OnUnitInactiveSec = "1h";
       };
     };
   };

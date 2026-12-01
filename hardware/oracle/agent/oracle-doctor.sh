@@ -87,7 +87,7 @@ for m in $ORACLE_MODELS; do
   [ -s "$m" ] && ok "model $(basename "$m")" || warn "model missing: $(basename "$m") (llama-models-download)"
 done
 
-# the mail backup, once it has a token: it runs every 15 minutes
+# the mail backup, once it has a token: hourly, so one missed run is fine
 shopt -s nullglob
 tokens=(/var/lib/mail-sync/tokens/*.json)
 shopt -u nullglob
@@ -96,7 +96,7 @@ if [ ${#tokens[@]} = 0 ]; then
 else
   last=$(cat /var/lib/mail-sync/last-ok 2>/dev/null || echo 0)
   age=$((($(date +%s) - last) / 60))
-  if [ "$last" != 0 ] && [ "$age" -le 120 ]; then
+  if [ "$last" != 0 ] && [ "$age" -le 180 ]; then
     ok "mail backed up ${age}min ago (${#tokens[@]} accounts)"
   else
     warn "mail backup last worked $([ "$last" = 0 ] && echo never || echo "${age}min ago"): journalctl -u mail-sync"

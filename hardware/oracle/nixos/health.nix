@@ -123,7 +123,7 @@ in
       };
       oracle-doctor = {
         wantedBy = [ "timers.target" ];
-        timerConfig.OnCalendar = "*-*-* 06:45";
+        timerConfig.OnCalendar = "*-*-* 03:00";
       };
     };
   };
