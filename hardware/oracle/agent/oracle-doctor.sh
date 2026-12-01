@@ -94,13 +94,19 @@ shopt -u nullglob
 if [ ${#tokens[@]} = 0 ]; then
   ok "mail backup not set up yet"
 else
+  # last-ok is the last run that indexed; each account's own state is beside it
   last=$(cat /var/lib/mail-sync/last-ok 2>/dev/null || echo 0)
   age=$((($(date +%s) - last) / 60))
   if [ "$last" != 0 ] && [ "$age" -le 180 ]; then
-    ok "mail backed up ${age}min ago (${#tokens[@]} accounts)"
+    ok "mail sync ran ${age}min ago (${#tokens[@]} accounts)"
   else
-    warn "mail backup last worked $([ "$last" = 0 ] && echo never || echo "${age}min ago"): journalctl -u mail-sync"
+    warn "mail sync last ran $([ "$last" = 0 ] && echo never || echo "${age}min ago"): journalctl -u mail-sync"
   fi
+  for s in /var/lib/mail-sync/status/*; do
+    [ -f "$s" ] || continue
+    st=$(cat "$s")
+    [ "$st" = ok ] && ok "mail: $(basename "$s") syncs" || warn "mail: $(basename "$s"): $st"
+  done
 fi
 
 # disk, time, unlock

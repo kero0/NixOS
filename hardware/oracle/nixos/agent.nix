@@ -177,10 +177,11 @@ let
         900 characters.
       '';
     };
-    # new mail, every 15 minutes. the runner looks first (mail_new), so the
-    # model only runs when there's unread mail it hasn't seen
+    # new mail, after every mail sync that worked (mail.nix starts it, no
+    # timer). the runner looks first (mail_new), so the model only runs when
+    # there's unread mail it hasn't seen
     mail = {
-      schedule = "*:07/15";
+      after = "each mail sync";
       title = "mail";
       quiet = true;
       priority = 4;
@@ -253,8 +254,8 @@ let
           prompt
           tools
           title
-          schedule
           ;
+        schedule = j.schedule or "after ${j.after}";
         deliver = j.deliver or "notify";
       }
       // lib.filterAttrs (
@@ -576,7 +577,8 @@ in
           Persistent = false;
         };
       }
-    ) jobs;
+      # the rest are started by something else (the mail check by the sync)
+    ) (lib.filterAttrs (_: j: j ? schedule) jobs);
   };
 
   # web search for the agent, nothing tied to me goes to the engines

@@ -110,6 +110,13 @@ in
       description = "Back up my mail and index it";
       # a deploy mid-sync would cut it off; the next run picks up the new config
       restartIfChanged = false;
+      # a run that indexed starts the mail check (even if one account
+      # failed, the others' mail is new), and the report either way
+      unitConfig.OnSuccess = [
+        "oracle-job-mail.service"
+        "mail-sync-report.service"
+      ];
+      onFailure = [ "mail-sync-report.service" ];
       requires = [ "firewall.service" ];
       after = [
         "network-online.target"
@@ -216,9 +223,29 @@ in
         [ ''${#ready[@]} = 0 ] && exit 0
 
         rc=0
-        # mbsync makes the mailboxes, not the store they go in
-        for a in "''${ready[@]}"; do mkdir -p ${maildir}/$a; done
-        mbsync -q -c ${mbsyncrc} "''${ready[@]}" || rc=$?
+        mkdir -p -m 700 ${state}/status
+        # one account at a time, so one failing doesn't hide another. what
+        # changed (an account failing, or working again) goes in the report
+        # mail-sync-report pushes; still failing an hour later isn't news
+        for a in "''${ready[@]}"; do
+          # mbsync makes the mailboxes, not the store they go in
+          mkdir -p ${maildir}/$a
+          if out=$(mbsync -q -c ${mbsyncrc} "$a" 2>&1); then
+            now=ok
+          else
+            case "$out" in
+              *OVERQUOTA*) now="over gmail's daily download limit, it picks up again later" ;;
+              *PassCmd*) now="its login token was refused, authorize it again (oracle's readme, Mail)" ;;
+              *) now="$(printf '%s\n' "$out" | grep -v '^[[:space:]]*$' | tail -1 | cut -c1-200)" ;;
+            esac
+          fi
+          [ -n "$out" ] && printf '%s\n' "$out"
+          was=$(cat ${state}/status/$a 2>/dev/null || echo ok)
+          if [ "$now" != "$was" ]; then
+            if [ "$now" = ok ]; then echo "$a: syncing again"; else echo "$a: $now"; fi >> ${state}/report
+            echo "$now" > ${state}/status/$a
+          fi
+        done
         # whatever did arrive gets indexed either way
         [ -d ${muhome}/xapian ] || mu init --muhome=${muhome} --maildir=${maildir} $MY_ADDRESSES
         flock ${root}/.lock mu index --muhome=${muhome} --quiet || rc=$?
@@ -229,6 +256,49 @@ in
         find ${root} \( -type d ! -perm -g=rx -o -type f ! -perm -g=r -o -perm -g+s \) -exec chmod g+rX,g-s {} +
         [ "$rc" = 0 ] && date +%s > ${state}/last-ok
         exit "$rc"
+      '';
+    };
+    # the sync can't reach nasy (no lan at all), this tells me what went wrong
+    services.mail-sync-report = {
+      description = "Tell me when the mail sync breaks or works again";
+      environment = {
+        NTFY_URL = "https://ntfy.whvdjsi.duckdns.org";
+        NTFY_TOPIC = "oracle";
+      };
+      path = [
+        pkgs.coreutils
+        pkgs.curl
+      ];
+      serviceConfig = {
+        Type = "oneshot";
+        ImportCredential = [ "ntfy-token" ];
+        # nasy for ntfy, localhost for dns
+        IPAddressAllow = [
+          "localhost"
+          "10.5.10.147"
+        ];
+        IPAddressDeny = [ "any" ];
+      };
+      script = ''
+        set -u
+        msg=""
+        report=${state}/report
+        if [ -s "$report" ]; then
+          msg=$(cat "$report")
+          # truncated, not removed: it stays mail-sync's to write
+          truncate -s 0 "$report"
+        fi
+        # the whole run failed (indexing, a crash), not just an account
+        if [ "''${MONITOR_SERVICE_RESULT:-success}" != success ]; then
+          msg="''${msg:+$msg
+        }the mail sync failed ($MONITOR_SERVICE_RESULT, exit ''${MONITOR_EXIT_STATUS:-?}): journalctl -u mail-sync"
+        fi
+        [ -z "$msg" ] && exit 0
+        echo "$msg"
+        t=''${CREDENTIALS_DIRECTORY:-/nonexistent}/ntfy-token
+        [ -s "$t" ] || exit 0
+        printf 'header = "Authorization: Bearer %s"\n' "$(cat "$t")" |
+          curl -s -m 10 --config - -H "Title: mail sync" -H "Priority: 4" -d "$msg" "$NTFY_URL/$NTFY_TOPIC" >/dev/null
       '';
     };
     timers.mail-sync = {
