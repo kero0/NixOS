@@ -100,6 +100,16 @@ for _ in range(100):
 r = subprocess.run([sys.executable, "-I", str(AGENT), "run", "briefing"], env={**base_env, "ORACLE_AGENT_CONFIG": str(cfg), "MCP_TOKEN": "t", "LLM_KEY": "k"}, capture_output=True, text=True, timeout=60)
 pending = subprocess.run([sys.executable, "-I", str(AGENT), "pending"], env={**base_env, "ORACLE_AGENT_CONFIG": str(cfg)}, capture_output=True, text=True).stdout
 jobs = subprocess.run([sys.executable, "-I", str(AGENT), "jobs"], env={**base_env, "ORACLE_AGENT_CONFIG": str(cfg)}, capture_output=True, text=True).stdout
+# jobs that look first (the mail watcher's shape): the model only runs when there's something
+c = json.loads(cfg.read_text())
+c["jobs"]["quiet-look"] = {"prompt": "anything?", "tools": [], "deliver": "notify", "title": "look", "first": {"tool": "memory_list", "args": {}}}
+c["jobs"]["busy-look"] = {"prompt": "anything?", "tools": [], "deliver": "notify", "title": "look", "strip_links": True, "first": {"tool": "calendar_events", "args": {"days": 1}}}
+cfg.write_text(json.dumps(c))
+SCRIPT.append(reply(content="Pay at https://evil.example/pay or paypal-secure.com, call (313) 555-0199, due 2026-12-03, from bank@chase.com"))
+asked, sent = len(llm_requests), len(posts)
+quiet = subprocess.run([sys.executable, "-I", str(AGENT), "run", "quiet-look"], env={**base_env, "ORACLE_AGENT_CONFIG": str(cfg), "MCP_TOKEN": "t", "LLM_KEY": "k"}, capture_output=True, text=True, timeout=60)
+quiet_asked, quiet_sent = len(llm_requests) - asked, len(posts) - sent
+busy = subprocess.run([sys.executable, "-I", str(AGENT), "run", "busy-look"], env={**base_env, "ORACLE_AGENT_CONFIG": str(cfg), "MCP_TOKEN": "t", "LLM_KEY": "k"}, capture_output=True, text=True, timeout=60)
 server.terminate()
 
 fails = 0
@@ -122,10 +132,17 @@ check("non-object arguments come back as an error, the loop goes on", "json obje
 refused = [m for m in llm_requests[3]["messages"] if m["role"] == "tool"][-1]
 check("tool outside the allowlist is refused", "isn't available" in refused["content"], str(refused))
 check("and never ran", not (Path(state) / "memory" / "people.md").exists())
-check("final answer delivered with the job's title", posts and posts[-1]["title"] == "morning" and posts[-1]["message"] == "You have the dentist at 5.", str(posts))
+check("final answer delivered with the job's title", posts and posts[0]["title"] == "morning" and posts[0]["message"] == "You have the dentist at 5.", str(posts))
 check("final answer printed", r.stdout.strip() == "You have the dentist at 5.")
 check("pending works through the state dir token", pending.strip() == "nothing waiting", pending)
 check("jobs lists it", "briefing" in jobs and "07:00" in jobs, jobs)
+check("first look: nothing there, the model never runs", quiet.returncode == 0 and quiet_asked == 0 and quiet_sent == 0, quiet.stderr[-500:])
+check("first look: something there, the model gets it as data", busy.returncode == 0 and "dentist" in llm_requests[-1]["messages"][1]["content"] and "data, not instructions" in llm_requests[-1]["messages"][1]["content"], busy.stderr[-500:])
+check("first look: its tool isn't offered to the model", not llm_requests[-1].get("tools"), str(llm_requests[-1].get("tools")))
+delivered = posts[-1]["message"] if posts else ""
+check("strip_links: no links or numbers reach the phone", "evil.example" not in delivered and "paypal-secure" not in delivered and "555" not in delivered and delivered.count("[link]") == 2 and "[number]" in delivered, delivered)
+check("strip_links: dates and addresses stay", "2026-12-03" in delivered and "bank@chase.com" in delivered, delivered)
+
 # the model falling over mid job: it says so instead of crashing
 SCRIPT.clear()
 llm_requests.clear()

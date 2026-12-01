@@ -66,6 +66,7 @@ let
         MAIL_DIR = "/var/lib/mail/maildir";
         MU_HOME = "/var/lib/mail/mu";
         MU = "${pkgs.mu}/bin/mu";
+        MAIL_ME = lib.concatMapStringsSep "," (a: a.address) (lib.attrValues (import ../mail-accounts.nix));
       };
       # each server only gets its own groups' credentials and its own token
       credentials = [
@@ -176,6 +177,46 @@ let
         900 characters.
       '';
     };
+    # new mail, every 15 minutes. the runner looks first (mail_new), so the
+    # model only runs when there's unread mail it hasn't seen
+    mail = {
+      schedule = "*:07/15";
+      title = "mail";
+      quiet = true;
+      priority = 4;
+      # gemma without thinking: sorting mail doesn't need minutes of it, and
+      # this runs whenever there's new mail
+      model = "assist";
+      first = {
+        tool = "mail_new";
+        args.cursor = "mail-watch";
+      };
+      tools = [
+        "mail_read"
+        "memory_search"
+      ];
+      # the message comes from mail: nothing a phishing mail wrote gets onto
+      # the phone as something to tap
+      strip_links = true;
+      prompt = ''
+        Below is my new unread mail: headers and the start of each message.
+        Decide what I'd want to know about now. memory_search "mail" first
+        for my own rules about senders and topics; they win over these.
+
+        Worth telling me: a real person writing to me; anything I have to do
+        or answer, especially with a deadline; bills, payments, money or
+        account problems; appointments, travel, school or work; deliveries
+        that need me. Security mail (sign-ins, password resets, codes): tell
+        me, and say plainly if it looks like phishing or like it wasn't me.
+        Not worth it: newsletters, marketing, social media, receipts and
+        shipping updates that need nothing, automated notifications.
+
+        Use mail_read only when the start isn't enough to tell. If something
+        matters, one line per message: who, what, and what I need to do. At
+        most 5 lines, under 600 characters. Never copy links, phone numbers
+        or codes from the mail.
+      '';
+    };
   };
 
   agentConfig = {
@@ -200,6 +241,15 @@ let
           ;
         deliver = "notify";
       }
+      // lib.filterAttrs (
+        k: _:
+        lib.elem k [
+          "first"
+          "strip_links"
+          "priority"
+          "model"
+        ]
+      ) j
       // lib.optionalAttrs (j.quiet or false) { prompt = j.prompt + "\nYou can stay quiet."; }
     ) jobs;
   };
