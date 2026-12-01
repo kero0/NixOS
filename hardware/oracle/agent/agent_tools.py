@@ -972,21 +972,25 @@ if "mail" in GROUPS:
         if not re.fullmatch(r"[a-z0-9-]{1,32}", cursor):
             raise ToolError("cursor is a short name like mail-watch")
         seen_file = STATE / f"mail-seen-{cursor}.json"
-        try:
-            seen: dict[str, float] = json.loads(seen_file.read_text())
-        except (FileNotFoundError, ValueError):
-            seen = {}
-        first = not seen_file.exists()
+        saved = load(seen_file, None)
+        first = saved is None
+        now = time.time()
+        # only mail dated after the cursor started (an hour's slack for slow
+        # delivery): a backup catching up hands over days of old mail at once.
+        # a cursor from before this counts from now
+        if isinstance(saved, dict) and "since" in saved:
+            since, seen = saved["since"], saved["seen"]
+        else:
+            since, seen = now, saved or {}
         hidden = _forgotten()
         # dated in the last 3 days: the backup filling in old mail isn't news
         fresh = []
         for m in reversed(_mu("date:3d.. AND flag:unread", 500)):
             mid = m.get(":message-id") or m[":path"]
             sender = ((m.get(":from") or [{}])[0].get(":email") or "").lower()
-            if mid in seen or mid in hidden or sender in ME:
+            if mid in seen or mid in hidden or sender in ME or m.get(":date-unix", 0) < since - 3600:
                 continue
             fresh.append((mid, m))
-        now = time.time()
         if first:
             # the first look only learns what's already there
             fresh, shown = [], [mid for mid, _ in fresh]
@@ -1026,7 +1030,7 @@ if "mail" in GROUPS:
         seen |= dict.fromkeys(shown, now)
         # a week is longer than anything stays in the 3 day window
         seen = {k: v for k, v in seen.items() if now - v < 7 * 86400}
-        write_new(seen_file, json.dumps(seen), 0o640)
+        write_new(seen_file, json.dumps({"since": since, "seen": seen}), 0o640)
         return out
 
     @mcp.tool(annotations=READ)

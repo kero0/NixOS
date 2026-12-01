@@ -5,6 +5,7 @@ python3 -I test_agent_mail.py path/to/agent_tools.py path/to/mu path/to/oracle_m
 
 import asyncio
 import importlib.util
+import json
 import os
 import subprocess
 import sys
@@ -155,6 +156,16 @@ check("mail_new: its id works with mail_read", r and "Friday" in mod._read(r[0][
 check("mail_new: each message once", mod._new("watch", 25) == [])
 check("mail_new: another cursor has its own state", mod._new("other", 25) == [])
 check("mail_new: bad cursor names are refused", refused(mod._new, "../x", 25) and refused(mod._new, "", 25))
+# a backup catching up: mail from before the cursor started isn't new
+put(gmail, "4006.15,U=15:2,", 0.5, "From: Gus <gus@example.com>\nTo: kbakheat@gmail.com\nSubject: From this morning", "arrived before the watcher started")
+subprocess.run([MU, "index", f"--muhome={muhome}", "--quiet"], check=True, env=env)
+check("mail_new: mail from before the cursor started isn't new", mod._new("watch", 25) == [])
+# a cursor saved before "since" existed counts from now
+(tmp / "state" / "mail-seen-old.json").write_text("{}")
+put(gmail, "4007.16,U=16:2,", 0.5, "From: Hal <hal@example.com>\nTo: kbakheat@gmail.com\nSubject: Old format", "older than an hour")
+subprocess.run([MU, "index", f"--muhome={muhome}", "--quiet"], check=True, env=env)
+old_style = [m["subject"] for m in mod._new("old", 25)]
+check("mail_new: an old-style cursor counts from now (an hour back)", "Old format" not in old_style and "From this morning" not in old_style and "since" in json.loads((tmp / "state" / "mail-seen-old.json").read_text()), old_style)
 
 # replies: buttons on the notes, reminders and watches
 from urllib.parse import urlparse  # noqa: E402
