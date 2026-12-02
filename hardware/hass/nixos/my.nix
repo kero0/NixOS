@@ -19,6 +19,7 @@
       };
       basic.enable = false;
       ssh.enable = true;
+      tailscale.enable = true;
     };
 
     user = {
