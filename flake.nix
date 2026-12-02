@@ -199,7 +199,7 @@
               extraSpecialArgs = { inherit inputs; };
               users.${myuser} = {
                 home.stateVersion = stateVersion;
-                imports = mHMmodules { inherit hostname system; };
+                imports = mHMmodules { inherit hostname system age; };
               };
             };
           }
@@ -316,6 +316,13 @@
           nixos-hardware.nixosModules.lenovo-thinkpad-l13-yoga
           inputs.lanzaboote.nixosModules.lanzaboote
         ];
+        oracle = {
+          age = false;
+          modules = with nixos-hardware.nixosModules; [
+            common-cpu-intel
+            common-pc-ssd
+          ];
+        };
         tang = {
           system = "aarch64-linux";
           age = false;

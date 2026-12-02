@@ -57,6 +57,19 @@ in
           RemoteCommand = "bash -l";
           RequestTTY = "force";
         };
+        oracle = {
+          port = 9639;
+          hostname = "oracle.localdomain";
+          user = "kirolsb";
+        };
+        oracle-unlock = {
+          port = 2222;
+          hostname = "oracle.localdomain";
+          user = "root";
+          RemoteCommand = "systemd-tty-ask-password-agent";
+          RequestTTY = "force";
+          ControlMaster = "no";
+        };
         pop = {
           port = 22;
           hostname = "pop-os.localdomain";
@@ -95,8 +108,8 @@ in
       };
       includes = [
         "config.d/*"
-        config.age.secrets.ssh-config-private.path
-      ];
+      ]
+      ++ lib.optional (config ? age) config.age.secrets.ssh-config-private.path;
     };
   };
 }
