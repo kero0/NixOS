@@ -58,9 +58,56 @@ for p in 8020 8021; do
   [ "$code" = 401 ] && ok "agent tools on $p need their token" || fail "agent tools on $p answered $code"
 done
 
+# speech: active isn't enough, piper once sat active and hung for days on a
+# voice download. ask each one what it has, like hass does. the server keeps
+# the connection open, so read the header and then exactly its data
+wyoming_info() {
+  local head='' data=''
+  exec 3<>"/dev/tcp/127.0.0.1/$1" || return 1
+  printf '{"type": "describe"}\n' >&3
+  if IFS= read -r -t 5 head <&3 && [[ "$head" =~ \"data_length\":\ *([0-9]+) ]]; then
+    LC_ALL=C IFS= read -r -t 5 -N "${BASH_REMATCH[1]}" data <&3
+  fi
+  exec 3<&-
+  printf '%s\n%s' "$head" "$data"
+}
+for s in $ORACLE_WYOMING; do
+  name=${s%%:*} port=${s##*:}
+  info=$(wyoming_info "$port" 2>/dev/null)
+  if ! [[ "$info" =~ \"type\":\ *\"info\" ]]; then
+    fail "$name on $port doesn't answer (hung?): systemctl restart the wyoming $name unit"
+  elif [ "$name" = piper ] && [[ "$info" != *"\"$ORACLE_VOICE\""* ]]; then
+    fail "piper doesn't offer its default voice $ORACLE_VOICE"
+  else
+    ok "$name answers on $port"
+  fi
+done
+
 for m in $ORACLE_MODELS; do
   [ -s "$m" ] && ok "model $(basename "$m")" || warn "model missing: $(basename "$m") (llama-models-download)"
 done
+
+# the mail backup, once it has a token: hourly, so one missed run is fine
+shopt -s nullglob
+tokens=(/var/lib/mail-sync/tokens/*.json)
+shopt -u nullglob
+if [ ${#tokens[@]} = 0 ]; then
+  ok "mail backup not set up yet"
+else
+  # last-ok is the last run that indexed; each account's own state is beside it
+  last=$(cat /var/lib/mail-sync/last-ok 2>/dev/null || echo 0)
+  age=$((($(date +%s) - last) / 60))
+  if [ "$last" != 0 ] && [ "$age" -le 180 ]; then
+    ok "mail sync ran ${age}min ago (${#tokens[@]} accounts)"
+  else
+    warn "mail sync last ran $([ "$last" = 0 ] && echo never || echo "${age}min ago"): journalctl -u mail-sync"
+  fi
+  for s in /var/lib/mail-sync/status/*; do
+    [ -f "$s" ] || continue
+    st=$(cat "$s")
+    [ "$st" = ok ] && ok "mail: $(basename "$s") syncs" || warn "mail: $(basename "$s"): $st"
+  done
+fi
 
 # disk, time, unlock
 use=$(df --output=pcent / | tail -1 | tr -dc 0-9)

@@ -19,6 +19,7 @@ from starlette.responses import JSONResponse
 from starlette.routing import Route
 
 log = logging.getLogger("agent-push")
+GITHUB_PAGE = re.compile(r"https://github\.com/[\w.-]+/[\w.-]+/(?:pull|issues|actions/runs|commit)/[\w./#=-]+")
 http = httpx.AsyncClient(timeout=15, follow_redirects=False)
 
 
@@ -50,15 +51,25 @@ async def push(request: Request) -> JSONResponse:
     shape = re.compile(re.escape(os.environ["APPROVAL_PREFIX"]) + r"[A-Za-z0-9_-]{1,32}/[A-Za-z0-9_-]{16,64}/(yes|no)")
     actions: list[dict[str, Any]] = []
     for a in body.get("actions") or []:
-        if not isinstance(a, dict) or a.get("action") != "http" or a.get("method") != "POST":
-            return bad("only http POST buttons")
+        if not isinstance(a, dict):
+            return bad("buttons are objects")
         url, label = a.get("url"), a.get("label")
+        if not isinstance(label, str) or not 0 < len(label) <= 20 or not isinstance(url, str):
+            return bad("a button has a short label and a url")
+        if a.get("action") == "view":
+            # opening a page: only a github pr, issue, run or commit
+            if not GITHUB_PAGE.fullmatch(url):
+                return bad("view buttons only open github pages")
+            actions.append({"action": "view", "label": label, "url": url, "clear": bool(a.get("clear", True))})
+            continue
+        if a.get("action") != "http" or a.get("method") != "POST":
+            return bad("only http POST and github view buttons")
         # the phone does what the button says, so only oracle's own approval urls
-        if not isinstance(url, str) or not shape.fullmatch(url) or not isinstance(label, str) or not 0 < len(label) <= 20:
+        if not shape.fullmatch(url):
             return bad("buttons only go to oracle's approval urls")
         actions.append({"action": "http", "label": label, "url": url, "method": "POST", "clear": bool(a.get("clear", True))})
-    if len(actions) > 2:
-        return bad("two buttons at most")
+    if len(actions) > 3:
+        return bad("three buttons at most")
     t = token()
     if not t:
         return JSONResponse({"sent": False, "error": "no ntfy token"})

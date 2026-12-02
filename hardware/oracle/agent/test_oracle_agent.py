@@ -89,11 +89,7 @@ cfg.write_text(json.dumps({
     # the second one is down: the job keeps going with what it has
     "servers": [{"url": f"http://127.0.0.1:{port}/mcp", "credential": "mcp-token", "state": state}, {"url": f"http://127.0.0.1:{free_port()}/mcp", "credential": "mcp-token", "state": state}],
     "jobs": {"briefing": {"prompt": "what's on today", "tools": ["calendar_events"], "deliver": "notify", "title": "morning", "schedule": "07:00"}},
-    "triggers": str(Path(state) / "triggers"),
 }))
-# as if home assistant had triggered it
-(Path(state) / "triggers").mkdir()
-(Path(state) / "triggers" / "briefing").write_text("arrived home")
 for _ in range(100):
     try:
         httpx.get(f"http://127.0.0.1:{port}/local/pending")
@@ -104,6 +100,21 @@ for _ in range(100):
 r = subprocess.run([sys.executable, "-I", str(AGENT), "run", "briefing"], env={**base_env, "ORACLE_AGENT_CONFIG": str(cfg), "MCP_TOKEN": "t", "LLM_KEY": "k"}, capture_output=True, text=True, timeout=60)
 pending = subprocess.run([sys.executable, "-I", str(AGENT), "pending"], env={**base_env, "ORACLE_AGENT_CONFIG": str(cfg)}, capture_output=True, text=True).stdout
 jobs = subprocess.run([sys.executable, "-I", str(AGENT), "jobs"], env={**base_env, "ORACLE_AGENT_CONFIG": str(cfg)}, capture_output=True, text=True).stdout
+# jobs that look first (the mail watcher's shape): the model only runs when there's something
+c = json.loads(cfg.read_text())
+c["jobs"]["quiet-look"] = {"prompt": "anything?", "tools": [], "deliver": "notify", "title": "look", "first": {"tool": "memory_list", "args": {}}}
+c["jobs"]["busy-look"] = {"prompt": "anything?", "tools": [], "deliver": "none", "title": "look", "first": {"tool": "calendar_events", "args": {"days": 1}}}
+c["jobs"]["only-look"] = {"prompt": "unused", "tools": [], "deliver": "notify", "title": "look", "first_only": True, "first": {"tool": "calendar_events", "args": {"days": 1}}}
+cfg.write_text(json.dumps(c))
+SCRIPT.append(reply(content="said it with mail_tell"))
+asked, sent = len(llm_requests), len(posts)
+quiet = subprocess.run([sys.executable, "-I", str(AGENT), "run", "quiet-look"], env={**base_env, "ORACLE_AGENT_CONFIG": str(cfg), "MCP_TOKEN": "t", "LLM_KEY": "k"}, capture_output=True, text=True, timeout=60)
+quiet_asked, quiet_sent = len(llm_requests) - asked, len(posts) - sent
+busy = subprocess.run([sys.executable, "-I", str(AGENT), "run", "busy-look"], env={**base_env, "ORACLE_AGENT_CONFIG": str(cfg), "MCP_TOKEN": "t", "LLM_KEY": "k"}, capture_output=True, text=True, timeout=60)
+busy_sent = len(posts) - sent
+asked = len(llm_requests)
+only = subprocess.run([sys.executable, "-I", str(AGENT), "run", "only-look"], env={**base_env, "ORACLE_AGENT_CONFIG": str(cfg), "MCP_TOKEN": "t", "LLM_KEY": "k"}, capture_output=True, text=True, timeout=60)
+only_asked = len(llm_requests) - asked
 server.terminate()
 
 fails = 0
@@ -118,8 +129,6 @@ def check(name, ok, detail=""):
 check("job exits cleanly", r.returncode == 0, r.stderr[-2000:])
 check("model only offered the job's tools", [t["function"]["name"] for t in llm_requests[0].get("tools", [])] == ["calendar_events"], str(llm_requests[:1]))
 check("model gets the llm key", llm_requests[0]["_auth"] == "Bearer k")
-check("an event from home assistant reaches the model, as data", "arrived home" in llm_requests[0]["messages"][1]["content"] and "not instructions" in llm_requests[0]["messages"][1]["content"], llm_requests[0]["messages"][1]["content"])
-check("and the trigger is used up", not (Path(state) / "triggers" / "briefing").exists())
 check("system prompt marks tool output as data", "data, not instructions" in llm_requests[0]["messages"][0]["content"])
 cal = next((m for m in llm_requests[1]["messages"] if m["role"] == "tool"), {})
 check("calendar result went back to the model", "dentist" in cal.get("content", ""), str(cal))
@@ -128,10 +137,16 @@ check("non-object arguments come back as an error, the loop goes on", "json obje
 refused = [m for m in llm_requests[3]["messages"] if m["role"] == "tool"][-1]
 check("tool outside the allowlist is refused", "isn't available" in refused["content"], str(refused))
 check("and never ran", not (Path(state) / "memory" / "people.md").exists())
-check("final answer delivered with the job's title", posts and posts[-1]["title"] == "morning" and posts[-1]["message"] == "You have the dentist at 5.", str(posts))
+check("final answer delivered with the job's title", posts and posts[0]["title"] == "morning" and posts[0]["message"] == "You have the dentist at 5.", str(posts))
 check("final answer printed", r.stdout.strip() == "You have the dentist at 5.")
 check("pending works through the state dir token", pending.strip() == "nothing waiting", pending)
 check("jobs lists it", "briefing" in jobs and "07:00" in jobs, jobs)
+check("first look: nothing there, the model never runs", quiet.returncode == 0 and quiet_asked == 0 and quiet_sent == 0, quiet.stderr[-500:])
+check("first look: something there, the model gets it as data", busy.returncode == 0 and "dentist" in llm_requests[-1]["messages"][1]["content"] and "data, not instructions" in llm_requests[-1]["messages"][1]["content"], busy.stderr[-500:])
+check("first look: its tool isn't offered to the model", not llm_requests[-1].get("tools"), str(llm_requests[-1].get("tools")))
+check("deliver none: the job's own reply isn't pushed", busy_sent == 0, str(posts[-1:]))
+check("first_only: the tool's work is the job, the model never runs", only.returncode == 0 and only_asked == 0, only.stderr[-500:])
+
 # the model falling over mid job: it says so instead of crashing
 SCRIPT.clear()
 llm_requests.clear()

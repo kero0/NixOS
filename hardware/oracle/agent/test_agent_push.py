@@ -84,13 +84,19 @@ for name, url in [
 ]:
     r = send(title="t", message="m", actions=[{"action": "http", "label": "Approve", "url": url, "method": "POST"}])
     check(f"relay: refuses a button to {name}", r.status_code == 400, r.text)
-r = send(title="t", message="m", actions=[{"action": "http", "label": "x", "url": good_url, "method": "POST"}] * 3)
-check("relay: refuses a third button", r.status_code == 400)
+r = send(title="t", message="m", actions=[{"action": "http", "label": "x", "url": good_url, "method": "POST"}] * 4)
+check("relay: refuses a fourth button", r.status_code == 400)
 r = send(title="t", message="m", actions=[{"action": "view", "label": "x", "url": good_url}])
-check("relay: refuses non-POST buttons", r.status_code == 400)
+check("relay: refuses view buttons to anything but github pages", r.status_code == 400)
+for bad_view in ("https://github.com.evil.example/a/b/pull/1", "https://github.com/a/b/settings/tokens", "http://github.com/a/b/pull/1", "https://github.com/a/b/pull/1?x=<script>", "javascript:alert(1)"):
+    check(f"relay: refuses a view button to {bad_view}", send(title="t", message="m", actions=[{"action": "view", "label": "Open", "url": bad_view}]).status_code == 400)
 check("relay: refuses huge messages", send(title="t", message="m" * 5000).status_code == 400)
 check("relay: refuses a missing title", send(message="m").status_code == 400)
 check("relay: nothing refused reached ntfy", len(posts) == before)
+view = "https://github.com/kero0/nixos/actions/runs/123"
+r = send(title="fix ready", message="m", actions=[{"action": "http", "label": "Push", "url": good_url, "method": "POST"}, {"action": "http", "label": "Discard", "url": PREFIX + "abcd1234/" + "t" * 32 + "/no", "method": "POST"}, {"action": "view", "label": "Open", "url": view}])
+check("relay: two approval buttons and a github view button go through", r.json() == {"sent": True} and [a["action"] for a in posts[-1]["actions"]] == ["http", "http", "view"] and posts[-1]["actions"][2]["url"] == view, r.text)
+before = len(posts)
 relay.terminate()
 relay.wait(5)
 

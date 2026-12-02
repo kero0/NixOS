@@ -32,6 +32,69 @@ let
       "-/run/btrfs-root"
     ];
   };
+
+  # piper's voices come from the store, pinned, so it never has a reason to
+  # go online. these are from rhasspy's catalog
+  catalogRev = "a2a2ad2739cb8a08e4fca97d6d08cd635d8333b7";
+  catalog = {
+    "en/en_US/arctic/medium/en_US-arctic-medium" = [
+      "sha256-m4A1OMPVB6jMdNjfI2FBnd2BAaSSe2xnZfhtXdn6ZaQ="
+      "sha256-cyJJ7BeWhe3a2NzwPuVRTNgDJa6+YQPpX/Y1YaIZS00="
+    ];
+    "en/en_US/hfc_female/medium/en_US-hfc_female-medium" = [
+      "sha256-Wz1uNqM6HrDlC1SQDCKRJ+MFlACIXrXo8Sj/BLMc1zw="
+      "sha256-jH7XQI56N2Aq1q/0eF9E7LaWFrAVPsaiPpIHE+ulH6w="
+    ];
+    "en/en_US/hfc_male/medium/en_US-hfc_male-medium" = [
+      "sha256-0R5AOgK99aZwyHez3Fbg4cjOzm+zAolYYxTf/cCnjLA="
+      "sha256-9mhHQkrtC/mey7XXz95HwKkG9Cag2vfEbzBefSGv2IY="
+    ];
+    "en/en_US/lessac/medium/en_US-lessac-medium" = [
+      "sha256-Xv4J5pkCGHgnr2RuGm6dJp3udp+Yd9F7FrG0buqvAZ8="
+      "sha256-7+GcQXvtBV8taZCCSMa6ZQ+hNbyGiw5quz2hgdq2kKA="
+    ];
+    "en/en_US/lessac/high/en_US-lessac-high" = [
+      "sha256-TKv3w6Y4AXE380oVFlIgMtT+PzgiioQ8ybdk3cvNngk="
+      "sha256-20K5fZhZ8le8FWG47ZgOf7I5hAIFCnTd1svskxqSQS8="
+    ];
+    "en/en_US/mike/medium/en_US-mike-medium" = [
+      "sha256-aHaGbj363H8ES8Xk+6wWxHtaHnnq7ATjuwwsbp2oqFc="
+      "sha256-jG4EBmepFiRQHkswxGDvOJrTyZUWR4jIndlSIVHsvEw="
+    ];
+  };
+  # not in the catalog, piper finds it in the data dir as a custom voice
+  # (7 styles: normal, joy, storytelling, angry, sad, suprised, interrogative)
+  fortune = "https://huggingface.co/fox3000foxy/piper-checkpoints-fortune-en-multi/resolve/aec96f864ddc5feea5cc80c89e7feb2d03834db8/fortune-en-multi";
+  voiceFiles = base: onnx: json: [
+    {
+      name = "${baseNameOf base}.onnx";
+      path = pkgs.fetchurl {
+        url = "${base}.onnx";
+        hash = onnx;
+      };
+    }
+    {
+      name = "${baseNameOf base}.onnx.json";
+      path = pkgs.fetchurl {
+        url = "${base}.onnx.json";
+        hash = json;
+      };
+    }
+  ];
+  voices = pkgs.linkFarm "piper-voices" (
+    lib.concatLists (
+      lib.mapAttrsToList (
+        path: h:
+        voiceFiles "https://huggingface.co/rhasspy/piper-voices/resolve/${catalogRev}/${path}"
+          (builtins.elemAt h 0)
+          (builtins.elemAt h 1)
+      ) catalog
+    )
+    ++
+      voiceFiles fortune "sha256-lRR2hVcytOMQICV3mmNZ7/Clfg3PneB8UN7V1FbnoHk="
+        "sha256-DBs0o0BlwurxiTrACd4lMA0Saxnbanxa5yuxZRNxNSM="
+  );
+  catalogNames = map baseNameOf (builtins.attrNames catalog);
 in
 {
   # home assistant's voice pipeline, on the cpu so llama.cpp keeps the gpu
@@ -48,10 +111,26 @@ in
       enable = true;
       uri = "tcp://0.0.0.0:${toString wake}";
     };
+    # piper offers hass all ~900 voices and downloads the one picked, with no
+    # timeout and on its event loop. offline that hangs the whole server, so
+    # it only knows the voices that are here and anything else fails at once
+    piper.package = pkgs.wyoming-piper.overridePythonAttrs (o: {
+      postInstall = (o.postInstall or "") + ''
+        v=$(find $out -path '*/wyoming_piper/voices.json')
+        ${lib.getExe pkgs.jq} --argjson keep '${builtins.toJSON catalogNames}' \
+          'with_entries(select(.key | IN($keep[])))' $v > voices.json
+        [ "$(${lib.getExe pkgs.jq} length voices.json)" = ${toString (builtins.length catalogNames)} ]
+        mv voices.json $v
+      '';
+    });
     piper.servers.assist = {
       enable = true;
       uri = "tcp://0.0.0.0:${toString tts}";
       voice = "en_US-lessac-medium";
+      extraArgs = [
+        "--data-dir"
+        "${voices}"
+      ];
     };
   };
 
