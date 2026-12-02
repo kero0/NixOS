@@ -108,8 +108,9 @@ async def run(name: str) -> int:
         if job.get("first"):
             tool, args = job["first"]["tool"], job["first"].get("args", {})
             if tool not in sessions:
-                log.warning("job %s: %s isn't available", name, tool)
-                return 1
+                # its group isn't loaded: no credential yet, so nothing to do
+                log.warning("job %s: %s isn't available (not set up?)", name, tool)
+                return 0
             r = await sessions[tool].call_tool(tool, args)
             if r.is_error:
                 log.warning("job %s: %s failed: %s", name, tool, " ".join(getattr(c, "text", "") for c in r.content)[:300])
