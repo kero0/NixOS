@@ -90,6 +90,9 @@ class Fake(BaseHTTPRequestHandler):
         if p == "/user":
             return self._send({"login": "kb-work" if account == "work" else "kero0"})
         if p == "/search/issues":
+            # like github: every issue search says is:issue or is:pr
+            if not any(k in q["q"].split() for k in ("is:issue", "is:pr", "is:pull-request")):
+                return self._send({"message": "Query must include 'is:issue' or 'is:pull-request'"}, 422)
             items = []
             if account == "work" and "review-requested:kb-work" in q["q"]:
                 items = api["reviews_requested"]
