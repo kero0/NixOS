@@ -1300,10 +1300,12 @@ if "github" in GROUPS:
 
         for it in await search(f"is:open is:pr review-requested:{me}"):
             items.append({"key": f"review:{it['html_url']}", "text": f"{it['user']['login']} wants your review: {ref(it)}", "url": it["html_url"], "urgent": True})
-        for it in await search(f"is:open assignee:{me}"):
-            items.append({"key": f"assigned:{it['html_url']}", "text": f"Assigned to you: {ref(it)}", "url": it["html_url"], "urgent": False})
-        for it in await search(f"is:open mentions:{me} updated:>={since[:10]}"):
-            items.append({"key": f"mention:{it['html_url']}", "text": f"You were mentioned: {ref(it)}", "url": it["html_url"], "urgent": True})
+        # github's issue search wants is:issue or is:pr in every query (422 without)
+        for kind in ("is:issue", "is:pr"):
+            for it in await search(f"{kind} is:open assignee:{me}"):
+                items.append({"key": f"assigned:{it['html_url']}", "text": f"Assigned to you: {ref(it)}", "url": it["html_url"], "urgent": False})
+            for it in await search(f"{kind} is:open mentions:{me} updated:>={since[:10]}"):
+                items.append({"key": f"mention:{it['html_url']}", "text": f"You were mentioned: {ref(it)}", "url": it["html_url"], "urgent": True})
         # my open prs: what others said since, and failing checks
         for it in await search(f"is:open is:pr author:{me} updated:>={since[:10]}"):
             repo, n = _repo_of(it["repository_url"]), it["number"]

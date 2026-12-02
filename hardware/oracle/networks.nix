@@ -14,7 +14,8 @@ rec {
   # my devices on the tailnet, by their tailscale ip (tailscale ip -4 on each,
   # or the admin console). only these get in over tailscale0
   tailnet = {
-    # iphone = "100.x.y.z/32";
+    iphone = "100.86.166.96/32";
+    nasy = "100.105.147.126/32";
   };
 
   # who may use oracle directly: ssh, unlock, the models, speech. the tool
