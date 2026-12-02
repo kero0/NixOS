@@ -34,9 +34,13 @@ in
     };
   };
 
-  # ssh on the wired nic, lan and vpn only (the lan's ipv6 is global)
+  # ssh on the wired nic and tailscale, trusted peers only (the lan's ipv6 is
+  # global)
   services.openssh.openFirewall = false;
-  networking.firewall.interfaces.enp0s31f6.allowedTCPPorts = [ 9639 ];
+  networking.firewall.interfaces = {
+    enp0s31f6.allowedTCPPorts = [ 9639 ];
+    tailscale0.allowedTCPPorts = [ 9639 ];
+  };
 
   systemd = {
     services.sshd.serviceConfig = {

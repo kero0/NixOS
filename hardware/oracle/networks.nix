@@ -11,9 +11,15 @@ rec {
   routed = false;
   vpn = if routed then builtins.attrValues devices else [ "10.200.0.0/24" ];
 
+  # my devices on the tailnet, by their tailscale ip (tailscale ip -4 on each,
+  # or the admin console). only these get in over tailscale0
+  tailnet = {
+    # iphone = "100.x.y.z/32";
+  };
+
   # who may use oracle directly: ssh, unlock, the models, speech. the tool
   # servers and wyoming stay lan only, their clients (open webui, the jobs,
   # ha) are all home, and IPAddressAllow works both ways so allowing vpny
   # would give them a host with internet
-  trusted = [ lan ] ++ vpn;
+  trusted = [ lan ] ++ vpn ++ builtins.attrValues tailnet;
 }

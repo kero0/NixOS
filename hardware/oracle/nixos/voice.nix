@@ -144,6 +144,7 @@ in
     ];
     allowedUDPPorts = [ 5353 ];
   };
+  networking.firewall.interfaces.tailscale0.allowedTCPPorts = [ speechPort ];
 
   systemd.services = {
     # whisper and llama.cpp both want all 8 cores, voice should win
@@ -173,8 +174,8 @@ in
         FFMPEG = "${pkgs.ffmpeg-headless}/bin/ffmpeg";
       };
       serviceConfig = offline // {
-        # phone apps can talk to it over the vpn
-        IPAddressAllow = offline.IPAddressAllow ++ net.vpn;
+        # phone apps can talk to it over the vpn or tailscale
+        IPAddressAllow = offline.IPAddressAllow ++ net.vpn ++ builtins.attrValues net.tailnet;
         ExecStart = "${speech-api}/bin/speech-api";
         DynamicUser = true;
         LoadCredential = "api-key:/etc/secrets/llama-api-key";

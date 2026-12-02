@@ -220,11 +220,17 @@ in
       )
     )
   );
-  # wired nic only, IPAddressAllow keeps it to the lan on top
-  networking.firewall.interfaces.enp0s31f6.allowedTCPPorts = [
-    port
-    auxPort
-  ];
+  # wired nic and tailscale, IPAddressAllow keeps it to trusted peers on top
+  networking.firewall.interfaces = {
+    enp0s31f6.allowedTCPPorts = [
+      port
+      auxPort
+    ];
+    tailscale0.allowedTCPPorts = [
+      port
+      auxPort
+    ];
+  };
 
   systemd = {
     tmpfiles.rules = [
