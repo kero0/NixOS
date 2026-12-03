@@ -11,7 +11,7 @@ in
 {
   options.my.services.tailscale = {
     enable = mkEnableOption "tailscale (log in once with sudo tailscale up --reset)";
-    exitNode = mkEnableOption "advertising this machine as an exit node (ipv4 only)";
+    exitNode = mkEnableOption "advertising this machine as an exit node";
     advertiseRoutes = mkOption {
       type = with lib.types; listOf str;
       default = [ ];
@@ -30,9 +30,7 @@ in
         "--advertise-exit-node=${lib.boolToString cfg.exitNode}"
         "--advertise-routes=${lib.concatStringsSep "," cfg.advertiseRoutes}"
       ];
+      useRoutingFeatures = mkIf routes "both";
     };
-    # "server" routing features would turn on ipv6 forwarding too, which
-    # stops the kernel taking router advertisements
-    boot.kernel.sysctl = mkIf routes { "net.ipv4.conf.all.forwarding" = true; };
   };
 }
