@@ -4,10 +4,6 @@ let
   trusted = net.trusted ++ [ "fe80::/10" ];
 in
 {
-  # the nix daemon builds fixed-output derivations as nixbld, outside every
-  # unit's network policy, so only wheel may ask it to
-  nix.settings.allowed-users = [ "@wheel" ];
-
   boot = {
     # at the box: no editing the kernel line to get a root shell
     loader.systemd-boot.editor = false;
@@ -47,17 +43,10 @@ in
       IPAddressAllow = [ "localhost" ] ++ trusted;
       IPAddressDeny = "any";
     };
-    # secrets made by hand or by nixos-anywhere keep whatever mode they came with
+    # the initrd's key, made by hand or by nixos-anywhere (the rest of /etc/secrets is oracle's module)
     tmpfiles.rules = [
-      "d /etc/secrets 0700 root root -"
-      "z /etc/secrets/llama-api-key 0600 root root -"
       "d /etc/secrets/initrd 0700 root root -"
       "z /etc/secrets/initrd/ssh_host_ed25519_key 0600 root root -"
-      "d /etc/credstore 0700 root root -"
-      "Z /etc/credstore - root root -"
     ];
   };
-
-  # no cloudflare/google when dhcp hands out no dns
-  services.resolved.settings.Resolve.FallbackDNS = lib.mkForce "";
 }

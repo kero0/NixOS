@@ -81,6 +81,10 @@
         nixpkgs.follows = "nixpkgs";
       };
     };
+    # the llm server and its agent, the oracle host's (hardware/oracle). its
+    # own nixpkgs on purpose: the agent's python is what its checks ran with
+    oracle.url = "github:kero0/oracle";
+
     jdf = {
       url = "github:iamjakewarner/jdf";
       flake = false;
@@ -321,6 +325,7 @@
           modules = with nixos-hardware.nixosModules; [
             common-cpu-intel
             common-pc-ssd
+            inputs.oracle.nixosModules.default
           ];
         };
         tang = {
