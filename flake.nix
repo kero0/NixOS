@@ -54,9 +54,9 @@
       inputs.nixpkgs.follows = "nixpkgs";
     };
 
-    agenix = {
+    sops-nix = {
       inputs.nixpkgs.follows = "nixpkgs";
-      url = "github:ryantm/agenix";
+      url = "github:Mic92/sops-nix";
     };
 
     emacs = {
@@ -97,7 +97,7 @@
       nixos-hardware,
       darwin,
       home-manager,
-      agenix,
+      sops-nix,
       git-hooks,
       ...
     }:
@@ -158,12 +158,10 @@
             }
           )
         ]
-        ++ lib.optional age agenix.homeManagerModules.default
-        ++ lib.optional age {
-          imports = umport {
-            ipath = ./secrets/config;
-          };
-        };
+        ++ lib.optionals age [
+          sops-nix.homeManagerModules.sops
+          ./secrets/home.nix
+        ];
 
       mmodules =
         {
@@ -217,12 +215,10 @@
         ++ lib.optionals (builtins.pathExists hostDir) (umport {
           ipath = hostDir;
         })
-        ++ lib.optional age agenix.${kind}.default
-        ++ lib.optional age {
-          imports = umport {
-            ipath = ./secrets/config;
-          };
-        }
+        ++ lib.optionals age [
+          sops-nix.${kind}.sops
+          ./secrets/system.nix
+        ]
         ++ lib.optional isLinux { system.stateVersion = stateVersion; }
         ++ lib.optional isDarwin {
           programs.bash.enable = true;
@@ -294,6 +290,7 @@
         public-keys
         mkHomeConfiguration
         ;
+      sops-key = import ./secrets/sops-key.nix;
 
       nixosConfigurations = lib.mapAttrs mkNixos {
         Kirols-xps9575.modules = with nixos-hardware.nixosModules; [
@@ -378,6 +375,7 @@
             inherit (check) shellHook;
             buildInputs = check.enabledPackages ++ [
               pkgs.age
+              pkgs.sops
               pkgs.nixos-rebuild-ng
             ];
           };

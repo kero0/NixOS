@@ -1,6 +1,5 @@
 { myuser, config, ... }:
 {
-  age.identityPaths = [ "${config.my.user.homedir}/.ssh/id_ed25519" ];
   system.primaryUser = config.my.user.username;
   my = {
     fonts.enable = true;

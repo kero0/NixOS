@@ -1,6 +1,7 @@
 {
   lib,
   config,
+  osConfig ? null,
   ...
 }:
 let
@@ -109,7 +110,12 @@ in
       includes = [
         "config.d/*"
       ]
-      ++ lib.optional (config ? age) config.age.secrets.ssh-config-private.path;
+      ++ lib.optional (
+        osConfig != null && osConfig.sops.secrets or { } ? ssh-config-private
+      ) osConfig.sops.secrets.ssh-config-private.path
+      ++ lib.optional (
+        osConfig == null && config.sops.secrets or { } ? ssh-config-private
+      ) config.sops.secrets.ssh-config-private.path;
     };
   };
 }
