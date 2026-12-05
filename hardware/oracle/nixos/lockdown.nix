@@ -1,7 +1,13 @@
-{ lib, ... }:
+{
+  config,
+  lib,
+  pkgs,
+  ...
+}:
 let
   net = import ../networks.nix;
   trusted = net.trusted ++ [ "fe80::/10" ];
+  unlock = import ../unlock.nix { inherit config pkgs; };
 in
 {
   boot = {
@@ -18,8 +24,12 @@ in
       AllowAgentForwarding no
       PermitTunnel no
       X11Forwarding no
-      ForceCommand systemd-tty-ask-password-agent
+      ForceCommand ${unlock}
     '';
+    initrd.systemd.storePaths = [
+      unlock
+      unlock.reply
+    ];
 
     kernel.sysctl = {
       # "all" alone doesn't do it on a host that isn't forwarding

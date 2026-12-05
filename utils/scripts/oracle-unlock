@@ -1,0 +1,14 @@
+# oracle's zfs passphrase from sops (secrets/oracle.yaml), straight into the
+# unlock ssh in its initrd, never on screen. the nixos machines' age key is
+# root's, so there it asks for sudo
+target=("$@")
+[ ${#target[@]} -gt 0 ] || target=(-p 2222 root@oracle.localdomain)
+decrypt=(sops decrypt --extract '["oracle-zfs"]' "$secret")
+if [ -n "${SOPS_AGE_KEY_FILE:-}" ]; then
+  key=$("${decrypt[@]}")
+elif [ -r "$HOME/.config/sops/age/keys.txt" ]; then
+  key=$(SOPS_AGE_KEY_FILE=$HOME/.config/sops/age/keys.txt "${decrypt[@]}")
+else
+  key=$(sudo env SOPS_AGE_KEY_FILE=/var/lib/sops-nix/key.txt "$(command -v sops)" "${decrypt[@]:1}")
+fi
+printf '%s\n' "$key" | ssh -T -o RemoteCommand=none -o RequestTTY=no "${target[@]}"

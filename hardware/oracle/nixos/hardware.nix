@@ -62,7 +62,11 @@ in
 
   # unlock from the console or `ssh oracle-unlock`
   boot.initrd = {
-    availableKernelModules = [ "e1000e" ];
+    # the laptop's own port, and the dock's
+    availableKernelModules = [
+      "e1000e"
+      "r8152"
+    ];
     systemd.network = {
       enable = true;
       networks."10-ether" = ether;

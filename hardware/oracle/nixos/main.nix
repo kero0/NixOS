@@ -21,11 +21,6 @@
     journald.settings.Journal.SystemMaxUse = "500M";
     smartd.enable = true;
     fwupd.enable = true;
-    btrfs.autoScrub = {
-      enable = true;
-      interval = "monthly";
-      fileSystems = [ "/" ];
-    };
   };
   documentation = {
     enable = false;

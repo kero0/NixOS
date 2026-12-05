@@ -2,6 +2,14 @@
 let
   scripts = with pkgs; [
     {
+      name = "oracle-unlock";
+      runtimeInputs = [
+        sops
+        openssh
+      ];
+      runtimeEnv.secret = ../../secrets/oracle.yaml;
+    }
+    {
       name = "mk-tang-sd";
       runtimeInputs = [
         coreutils

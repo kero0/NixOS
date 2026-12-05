@@ -20,4 +20,4 @@ types=$(cat /sys/class/power_supply/BAT0/charge_types 2>/dev/null)
 if [ "$end" = 80 ] && [[ "$types" == *"[Custom]"* ]]; then ok "battery capped at 80%"; else warn "battery cap not applied (end=$end types=$types)"; fi
 
 [ -s /etc/secrets/initrd/ssh_host_ed25519_key ] && ok "initrd unlock key present" || fail "initrd unlock key missing, ssh unlock won't work"
-findmnt -n -o SOURCE / | grep -q /dev/mapper/crypted && ok "root is on luks" || fail "root isn't on the luks volume"
+[ "$(zfs get -H -o value encryption zroot/crypt/root 2>/dev/null)" = aes-256-gcm ] && [ "$(zfs get -H -o value keystatus zroot/crypt 2>/dev/null)" = available ] && ok "root is encrypted (zfs)" || fail "root isn't on the encrypted dataset"
