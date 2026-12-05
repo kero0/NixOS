@@ -6,11 +6,6 @@
   homebrew = {
     enable = true;
     prefix = "/opt/homebrew";
-    onActivation = {
-      autoUpdate = true;
-      cleanup = "zap";
-      upgrade = true;
-    };
     greedyCasks = true;
     casks = [
       "bambu-studio"
