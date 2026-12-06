@@ -290,7 +290,6 @@
         public-keys
         mkHomeConfiguration
         ;
-      sops-key = import ./secrets/sops-key.nix;
 
       nixosConfigurations = lib.mapAttrs mkNixos {
         Kirols-xps9575.modules = with nixos-hardware.nixosModules; [

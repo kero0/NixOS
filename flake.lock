@@ -125,11 +125,11 @@
         "packages-revealjs": "packages-revealjs"
       },
       "locked": {
-        "lastModified": 1795692067,
-        "narHash": "sha256-fuRWTpwH1ZKxem68SBrzMR9TwgFH0gLtwxi4UPHFInw=",
+        "lastModified": 1796295701,
+        "narHash": "sha256-OGUxdxdqxFJk7oSRW9sNQ3ZBn4x0Snwpevk1QJi0vYQ=",
         "owner": "kero0",
         "repo": "emacs",
-        "rev": "4a7e813b2364c36d872afce304c967138e108a15",
+        "rev": "6b27d6c9e715f10cc0141340e8fbb442b2c65fe6",
         "type": "github"
       },
       "original": {
