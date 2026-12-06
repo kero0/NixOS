@@ -43,7 +43,6 @@
 
       # Required
       glib
-      gtk2
 
       # Inspired by steam
       # https://github.com/NixOS/nixpkgs/blob/master/pkgs/by-name/st/steam/package.nix#L36-L85
@@ -55,7 +54,6 @@
       coreutils
       pciutils
       zenity
-      # glibc_multi.bin # Seems to cause issue in ARM
 
       # # Without these it silently fails
       libxinerama
@@ -65,7 +63,6 @@
       libxi
       libSM
       libICE
-      # gnome2.GConf
       nspr
       nss
       cups
@@ -116,9 +113,6 @@
       SDL_mixer
       SDL2_ttf
       SDL2_mixer
-      # libappindicator-gtk2
-      # libdbusmenu-gtk2
-      # libindicator-gtk2
       libcaca
       libcanberra
       libgcrypt
