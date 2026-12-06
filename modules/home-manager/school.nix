@@ -47,6 +47,7 @@ in
             dvipng
             dvisvgm
             latexmk
+            # xelatex
 
             amsmath
             babel
@@ -77,6 +78,8 @@ in
             needspace
             nowidow
             pdfcol
+            pdflscape
+            pdfpages
             siunitx
             soul
             sourcecodepro
@@ -85,10 +88,11 @@ in
             tcolorbox
             titlesec
             type1cm
+            ulem
             upquote
             wrapfig
             xcolor
-            ulem
+            xetex
             zref
           ]
         ))
