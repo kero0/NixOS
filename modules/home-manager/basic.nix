@@ -86,7 +86,7 @@ in
         };
       };
 
-      man.generateCaches = true;
+      man.generateCaches = false;
 
       home-manager = {
         enable = true;
