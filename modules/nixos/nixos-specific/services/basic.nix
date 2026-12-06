@@ -19,6 +19,6 @@ in
         notifications.systembus-notify.enable = config.my.desktop.enable;
       };
     };
-    documentation.man.cache.enable = true;
+    documentation.man.cache.enable = false;
   };
 }
