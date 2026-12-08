@@ -16,6 +16,8 @@
       tailnet.type = "tailscale";
     };
 
+    sandboxes.games.input = true;
+
     services = {
       basic.enable = true;
       ssh.enable = true;
