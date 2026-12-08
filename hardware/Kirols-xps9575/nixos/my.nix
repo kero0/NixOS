@@ -9,6 +9,13 @@
     scripts.enable = true;
     virtualization.enable = true;
 
+    vpn.namespaces = {
+      home.type = "wireguard";
+      nord.type = "wireguard";
+      school.type = "globalprotect";
+      tailnet.type = "tailscale";
+    };
+
     services = {
       basic.enable = true;
       ssh.enable = true;
