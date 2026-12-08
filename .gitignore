@@ -7,3 +7,9 @@ store.*
 .dir-locals.el
 *.qcow2
 *.fd
+.terraform/
+.terraform.lock.hcl
+*.tfstate
+*.tfstate.*
+terraform.tfvars
+vpny-extra-files/

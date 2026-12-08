@@ -1,7 +1,7 @@
 rec {
   lan = "10.5.0.0/16";
 
-  # vpn clients, from homelab's hardware/vpny/clients. once vpny routes them
+  # vpn clients, vpny's (hardware/vpny). once vpny routes them
   # home (its settings.nix home.routed, after the router knows 10.100.0.0/24)
   # oracle sees these addresses and trusts exactly them
   devices = {

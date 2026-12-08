@@ -36,7 +36,7 @@ in
     };
 
     # local undo for root and home. backy prunes its
-    # own copies (homelab's backy), oracle can't delete them
+    # own copies (hardware/backy), oracle can't delete them
     sanoid = {
       enable = true;
       templates.oracle = {
@@ -77,7 +77,7 @@ in
   systemd = {
     tmpfiles.rules = [ "d /var/lib/syncoid 0700 syncoid syncoid -" ];
     services = {
-      # its key, made on oracle; the public half goes in homelab's backy
+      # its key, made on oracle; the public half goes in hardware/backy
       syncoid-key = {
         description = "Create syncoid's ssh key";
         wantedBy = [ "multi-user.target" ];

@@ -89,6 +89,21 @@
       url = "github:iamjakewarner/jdf";
       flake = false;
     };
+
+    # servers
+    deploy-rs = {
+      url = "github:serokell/deploy-rs";
+      inputs.nixpkgs.follows = "nixpkgs";
+    };
+    quadlet-nix.url = "github:SEIAROTg/quadlet-nix";
+    calendar-display = {
+      url = "github:kero0/calendar-display";
+      inputs.nixpkgs.follows = "nixpkgs";
+    };
+    ics-merger = {
+      url = "github:kero0/ics-merger";
+      flake = false;
+    };
   };
   outputs =
     inputs@{
@@ -99,6 +114,7 @@
       home-manager,
       sops-nix,
       git-hooks,
+      deploy-rs,
       ...
     }:
     let
@@ -257,6 +273,11 @@
             ++ modules;
         };
 
+      serverSops = [
+        sops-nix.nixosModules.sops
+        ({ pkgs, ... }: { environment.systemPackages = [ pkgs.sops ]; })
+      ];
+
       mkHomeConfiguration =
         {
           myuser,
@@ -328,6 +349,37 @@
           system = "aarch64-linux";
           age = false;
         };
+        nasy = {
+          age = false;
+          modules =
+            with nixos-hardware.nixosModules;
+            [
+              common-pc
+              common-pc-ssd
+              inputs.quadlet-nix.nixosModules.quadlet
+              inputs.lanzaboote.nixosModules.lanzaboote
+            ]
+            ++ serverSops;
+        };
+        backy = {
+          age = false;
+          modules = [
+            {
+              networking.hostId = "c2a42322";
+              disko.devices.disk = {
+                storagefs.device = "/dev/xvdb";
+                rootfs.device = "/dev/xvda";
+              };
+            }
+            # same home as nasy
+            { home-manager.users.kirolsb.imports = umport { ipath = ./hardware/nasy/home; }; }
+          ];
+        };
+        vpny = {
+          system = "aarch64-linux";
+          age = false;
+          modules = serverSops;
+        };
       };
 
       darwinConfigurations.Kirolss-MacBook-Pro = darwin.lib.darwinSystem {
@@ -349,20 +401,83 @@
       packages = forAllSystems (pkgs: import ./utils/scripts { inherit self pkgs; });
       formatter = lib.genAttrs systems (system: nixpkgs.legacyPackages.${system}.nixfmt-tree);
 
-      checks = lib.genAttrs systems (system: {
-        pre-commit-check = git-hooks.lib.${system}.run {
-          src = ./.;
-          hooks = {
-            deadnix.enable = true;
-            flake-checker.enable = true;
-            statix.enable = true;
-            nixfmt = {
-              enable = true;
-              package = nixpkgs.legacyPackages.${system}.nixfmt;
-            };
+      deploy.nodes = {
+        nasy = {
+          hostname = "nasy";
+          profiles.system = {
+            sshUser = "kirolsb";
+            sshOpts = [
+              "-p"
+              "9639"
+            ];
+            remoteBuild = true;
+            user = "root";
+            path = deploy-rs.lib.x86_64-linux.activate.nixos self.nixosConfigurations.nasy;
           };
         };
-      });
+        backy = {
+          hostname = "backy";
+          profiles.system = {
+            sshUser = "root";
+            sshOpts = [
+              "-p"
+              "9639"
+            ];
+            remoteBuild = false;
+            localBuild = true;
+            user = "root";
+            path = deploy-rs.lib.x86_64-linux.activate.nixos self.nixosConfigurations.backy;
+          };
+        };
+        vpny = {
+          hostname = "163.192.192.83";
+          profiles.system = {
+            sshUser = "root";
+            sshOpts = [
+              "-p"
+              "9639"
+            ];
+            remoteBuild = true;
+            user = "root";
+            path = deploy-rs.lib.aarch64-linux.activate.nixos self.nixosConfigurations.vpny;
+          };
+        };
+      };
+
+      checks =
+        lib.recursiveUpdate
+          (lib.genAttrs systems (system: {
+            pre-commit-check = git-hooks.lib.${system}.run {
+              src = ./.;
+              hooks = {
+                deadnix = {
+                  enable = true;
+                  # switched off services, kept for later
+                  excludes = [ "^hardware/nasy/nixos/services/(immich|paperless)\\.nix$" ];
+                };
+                flake-checker.enable = true;
+                statix.enable = true;
+                nixfmt = {
+                  enable = true;
+                  package = nixpkgs.legacyPackages.${system}.nixfmt;
+                };
+              };
+            };
+          }))
+          # only the servers' systems, nixpkgs dropped x86_64-darwin
+          (
+            lib.genAttrs [ "x86_64-linux" "aarch64-linux" ] (
+              system:
+              deploy-rs.lib.${system}.deployChecks (
+                self.deploy
+                // {
+                  nodes = lib.filterAttrs (
+                    name: _: self.nixosConfigurations.${name}.pkgs.stdenv.hostPlatform.system == system
+                  ) self.deploy.nodes;
+                }
+              )
+            )
+          );
 
       devShells = forAllSystems (
         pkgs:
@@ -376,6 +491,9 @@
               pkgs.age
               pkgs.sops
               pkgs.nixos-rebuild-ng
+              pkgs.deploy-rs
+              pkgs.oci-cli
+              pkgs.opentofu
             ];
           };
         }
