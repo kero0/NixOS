@@ -9,14 +9,9 @@
     scripts.enable = true;
     virtualization.enable = true;
 
-    vpn.namespaces = {
-      home.type = "wireguard";
-      nord.type = "wireguard";
-      school.type = "globalprotect";
-      tailnet.type = "tailscale";
-    };
+    vpn.enable = true;
 
-    sandboxes.games.input = true;
+    sandbox.enable = true;
 
     services = {
       basic.enable = true;

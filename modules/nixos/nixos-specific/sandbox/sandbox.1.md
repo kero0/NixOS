@@ -8,19 +8,25 @@ sandbox - run a program that only sees its own home
 
 **sandbox-**_name_ [*arg*...]
 
-**sandbox run** *name* [*arg*...]
+**sandbox run** *name* [**\-\-exec** *command*] [*arg*...]
+
+**sandbox create** *name* [*options*]
+
+**sandbox edit** *name* [*options*]
+
+**sandbox delete** *name* [**\-\-yes**] [**\-\-keep-home**]
 
 **sandbox list**
 
 # DESCRIPTION
 
-Each sandbox in **my.sandboxes** runs its program with bubblewrap. The
-program gets its own home, ~/.local/share/sandboxes/_name_ unless the module
-says otherwise, mounted where your home is, so it saves there and can't read
-or overwrite your files. It only sees other paths it's given (**binds**, and
-**roBinds** read-only). Put a game in its home and run it from there: started
-inside the sandbox's home or a bind, it starts in the same directory, and
-anywhere else in its home.
+Each sandbox runs its program with bubblewrap. The program gets its own
+home, ~/.local/share/sandboxes/_name_ unless you give it another, mounted
+where your home is, so it saves there and can't read or overwrite your files.
+It only sees other paths it's given (**binds**, and **roBinds** read-only).
+Put a game in its home and run it from there: started inside the sandbox's
+home or a bind, it starts in the same directory, and anywhere else in its
+home.
 
 It also gets its own process, IPC and hostname namespaces, a minimal /dev, a
 fresh /tmp and /run, and an environment with only HOME, USER, PATH, LANG, TERM
@@ -32,54 +38,140 @@ clipboard or get replies typed into the shell. For the same reason a terminal
 on stdin is replaced by /dev/null: to use something interactive, give it a
 pipe (**cat |** **sandbox-**_name_ ...).
 
-Per sandbox:
+# COMMANDS
 
-**network**
+**run** *name* [*arg*...]
+:   Run its command with the arguments after it, or, for a sandbox without
+    a command, the arguments as the command. **\-\-exec** *command*
+    [*arg*...] runs that instead of its command. **sandbox-**_name_ is
+    **sandbox run** _name_.
+
+**create** *name*
+:   Make a sandbox. On a terminal it asks for everything not given as an
+    option; otherwise, or with **\-\-yes**, the rest is the defaults. It
+    writes the settings, makes the home and the **sandbox-**_name_
+    launcher, and, if asked, a desktop entry. Names are letters, digits,
+    **-** and **\_**; an existing name is refused.
+
+**edit** *name*
+:   The same questions and options, with its settings as the defaults.
+    The launcher and desktop entry are written again.
+
+**delete** *name*
+:   Remove its settings, launcher and desktop entry. Its home is removed
+    only with **\-\-yes** or when you say so on the terminal, never with
+    **\-\-keep-home**, and only if it's in ~/.local/share/sandboxes.
+
+**list**
+:   The sandboxes and what they get.
+
+# OPTIONS
+
+For **create** and **edit**:
+
+**\-\-command** *command*
+:   What it runs, with its arguments after. ~ is your home. Empty: the
+    arguments are the command.
+
+**\-\-home** *path*
+:   Its home.
+
+**\-\-bind** *path*, **\-\-ro-bind** *path*
+:   A path it can change, or only read, at the same place. Paths are
+    absolute or in ~; a missing one is an error when it runs. Each option
+    replaces the list: give all of them.
+
+**\-\-network** *network*
 :   **none** (the default): no network at all. **host**: yours, and with it
     the host's abstract unix sockets, the desktop's Xwayland among them. The
-    name of a vpn namespace (see **vpn-run**(1)): only that vpn.
+    name of a vpn namespace (see **vpn-run**(1)): only that vpn. When
+    **vpn-netns list** can answer, the name has to be one it lists.
 
-**display**
+**\-\-display** *display*
 :   **x11** (the default): a private X server (xwayland-satellite) for just
     this program, since anything on the desktop's shared X server can read
     every other X program's windows and keys. **wayland**: the compositor's
     socket, which trusts the program with Hyprland's virtual keyboard,
     screencopy and clipboard protocols. **none**.
 
-**gpu**
+**\-\-gpu**, **\-\-no-gpu**
 :   On by default: /dev/dri, the drivers, and /sys read-only (hardware ids
     included).
 
-**audio**
+**\-\-audio**, **\-\-no-audio**
 :   On by default: PipeWire's sockets, which are all of PipeWire,
     microphones and cameras too. Turn it off for anything you don't trust
     with them.
 
-**input**
+**\-\-input**, **\-\-no-input**
 :   Off by default: gamepads only, the event devices udev marks as joysticks
     and /dev/input/js*. Not keyboards, hidraw or uinput.
 
-**fhs**
+**\-\-fhs**, **\-\-no-fhs**
 :   On by default: run it in **steam-run**, for prebuilt Linux binaries.
+
+**\-\-desktop**, **\-\-no-desktop**
+:   A desktop entry, for the app launcher. Only for a sandbox with a
+    command; off by default.
+
+**\-\-yes**
+:   Ask nothing.
 
 # HOW SAFE IT IS
 
 It keeps a careless or sloppy program away from your files, and, with the
 network off, from sending anything anywhere. It isn't a VM: the kernel and the
 GPU driver are shared, the wayland compositor and PipeWire are reachable, and
-anything in **binds** is fair game. For something you think is actively
-malicious, use a virtual machine.
+anything in **binds** is fair game. A bind of ~/.config, ~/.local or your
+home lets it change its own settings, its launcher or your shell's, and so
+get out. For something you think is actively malicious, use a virtual
+machine.
+
+# WRAPPERS IN NIX
+
+**my.wrappers.**_name_ pins a program to one namespace or sandbox:
+
+    my.wrappers.school-firefox = {
+      package = pkgs.firefox;
+      vpn = "school";
+      args = [ "-P" "school" "--new-instance" ];
+      desktop = true;
+    };
+    my.wrappers.firefox = { overlay = true; sandbox = "browser"; };
+
+Without **overlay** it's installed as _name_ (or _name_-_program_ for each of
+several programs), with a desktop entry if asked. With **overlay**, pkgs._name_
+itself is replaced, so every module using it gets the pinned one. Either way it
+refuses to start when the namespace or sandbox doesn't exist, so it never runs
+outside it. Tools nixpkgs builds use (curl, git, ...) can't be overlaid. A
+system service can't use an overlaid package pinned to a vpn: only you can
+enter the namespaces.
 
 # EXAMPLES
 
-    sandbox-celeste
+    sandbox create games --input
     cd ~/.local/share/sandboxes/games/Celeste && sandbox-games ./Celeste
+    sandbox create celeste --command ~/Games/celeste/Celeste \
+      --bind ~/Games/celeste --desktop --yes
+    sandbox edit celeste --network home
     sandbox list
 
 # FILES
 
+~/.config/sandboxes/_name_.json
+:   Its settings: **command** (null for none), **home**, **binds**,
+    **roBinds**, **network**, **display**, **gpu**, **audio**, **input** and
+    **fhs**, as the options above. Missing ones take the defaults; unknown
+    ones are an error. $XDG_CONFIG_HOME instead of ~/.config if set.
+
+~/.local/bin/sandbox-_name_
+:   Its launcher.
+
+~/.local/share/applications/sandbox-_name_.desktop
+:   Its desktop entry, if it has one ($XDG_DATA_HOME if set).
+
 ~/.local/share/sandboxes/_name_
-:   Each sandbox's home: saves and settings. Delete it to start over.
+:   Its home, by default: saves and settings. Delete it to start over.
 
 # SEE ALSO
 
