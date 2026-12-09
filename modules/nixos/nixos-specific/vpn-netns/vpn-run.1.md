@@ -8,7 +8,13 @@ vpn-run - run a program in a network namespace whose only way out is a vpn
 
 **vpn-run** *name* *command* [*arg*...]
 
-**sudo vpn-netns status**
+**sudo vpn-netns create** *name* [**--type** *type*] [**--config** *file*] [**--dns** *x*]... [**--exit-node** *host*] [**--yes**]
+
+**sudo vpn-netns edit** *name* [*the same options*]
+
+**sudo vpn-netns delete** *name* [**--yes**]
+
+**sudo vpn-netns list**
 
 **sudo vpn-netns connect** *name* [*openconnect-arg*...]
 
@@ -16,10 +22,10 @@ vpn-run - run a program in a network namespace whose only way out is a vpn
 
 # DESCRIPTION
 
-Each namespace in **my.vpn.namespaces** is a network namespace, **vpn-**_name_,
-with nothing in it but its vpn. **vpn-run** runs *command* in one as you,
-with your environment, so a browser or a game still gets wayland and sound.
-If the vpn drops, the program's traffic stops instead of going out directly.
+Each namespace is a network namespace, **vpn-**_name_, with nothing in it but
+its vpn. **vpn-run** runs *command* in one as you, with your environment, so a
+browser or a game still gets wayland and sound. If the vpn drops, the
+program's traffic stops instead of going out directly.
 
 Names resolve through the namespace's own resolv.conf. nscd and resolved are
 hidden from the program, since they'd look names up from the host's network.
@@ -40,9 +46,40 @@ what they can. For something you don't trust, use **sandbox**(1) with its
 network set to the namespace. Start a
 browser with its own profile, **-P** *name* **--new-instance**.
 
-Configs aren't in the repo. A namespace with a config only comes up once its
-config is on the host, at /etc/vpn-netns/_name_.conf unless the module says
-otherwise; **sudo vpn-netns status** says which ones are missing.
+The namespaces aren't in the repo: **my.vpn.enable** only installs the tool.
+Each one is made on the host with **vpn-netns create** and kept in
+/etc/vpn-netns, which only root may write to; vpn-netns refuses to use the
+directory, or a file in it, otherwise.
+
+# COMMANDS
+
+**create** *name*
+:   Adds a namespace and starts it. Names are up to 12 of a-z, 0-9 and -. On a
+    terminal it asks for what the options don't say: the type, the config to
+    import for wireguard and globalprotect (copied in, readable by root
+    only), and dns servers and search domains to use instead of the vpn's.
+    Off a terminal, or with **--yes**, it takes the defaults, and **--type**
+    and **--config** are needed. A wg-quick config is refused unless
+    **wg-quick strip** takes it, it has an [Interface] with a PrivateKey and
+    an Address, and every [Peer] has a PublicKey. For tailscale it logs in
+    (**tailscale up**, which prints the login url) and then offers the exit
+    nodes. An existing name is refused.
+
+**edit** *name*
+:   The same questions, with the current values as the defaults; an empty
+    config answer keeps the current one, **--dns ''** goes back to the vpn's.
+    Restarts the namespace.
+
+**delete** *name*
+:   Stops the namespace and removes its files; for tailscale it asks before
+    removing its login too (**--yes** removes it).
+
+**list**, **status**
+:   Each namespace with its type and state: no config, down, up (not
+    connected) or connected.
+
+**connect**, **tailscale**
+:   See TYPES.
 
 # TYPES
 
@@ -61,24 +98,51 @@ otherwise; **sudo vpn-netns status** says which ones are missing.
 
 **tailscale**
 :   Its own tailscaled, logged in separately from the system one:
-    **sudo vpn-netns tailscale** *name* **up** [**--exit-node=**_host_]. With an
-    exit node everything goes through it; without one programs reach the
-    tailnet and nothing else. tailscaled gets out through an uplink that
-    only root in the namespace may use. Programs use its resolver,
-    100.100.100.100; without an exit node it may forward names outside the
-    tailnet to the tailnet's nameservers over that uplink, so dns isn't
-    hidden then. It only comes up once /etc/vpn-netns/_name_.conf exists (empty
-    is fine). Its login is in /var/lib/vpn-netns/_name_, and its socket is
-    hidden from the programs in it.
+    **sudo vpn-netns tailscale** *name* **up** [**--exit-node=**_host_], or
+    **edit** to pick another exit node. With an exit node everything goes
+    through it; without one programs reach the tailnet and nothing else.
+    tailscaled gets out through an uplink that only root in the namespace may
+    use. Programs use its resolver, 100.100.100.100, unless **--dns** says
+    otherwise; without an exit node it may forward names outside the tailnet
+    to the tailnet's nameservers over that uplink, so dns isn't hidden then.
+    Its login is in /var/lib/vpn-netns/_name_, and its socket is hidden from
+    the programs in it.
+
+# WRAPPERS IN NIX
+
+**my.wrappers.**_name_ pins a program to one namespace or sandbox:
+
+    my.wrappers.school-firefox = {
+      package = pkgs.firefox;
+      vpn = "school";
+      args = [ "-P" "school" "--new-instance" ];
+      desktop = true;
+    };
+    my.wrappers.firefox = { overlay = true; sandbox = "browser"; };
+
+Without **overlay** it's installed as _name_ (or _name_-_program_ for each of
+several programs), with a desktop entry if asked. With **overlay**, pkgs._name_
+itself is replaced, so every module using it gets the pinned one. Either way it
+refuses to start when the namespace or sandbox doesn't exist, so it never runs
+outside it. Tools nixpkgs builds use (curl, git, ...) can't be overlaid. A
+system service can't use an overlaid package pinned to a vpn: only you can
+enter the namespaces.
 
 # EXAMPLES
 
+    sudo vpn-netns create nord --type wireguard --config ~/Downloads/nord.conf
+    sudo vpn-netns create school --type globalprotect --config school.conf
+    sudo vpn-netns create tailnet --type tailscale --exit-node vpny
     vpn-run nord curl https://ifconfig.me
     vpn-run home ssh nasy
     vpn-run school git clone https://git.example.edu/me/project
     vpn-run nord firefox -P nord --new-instance
 
 # FILES
+
+/etc/vpn-netns/_name_.json
+:   The namespace: {"type": ..., "dns": [...]}. A namespace without one isn't
+    set up.
 
 /etc/vpn-netns/_name_.conf
 :   The wireguard or openconnect config, readable by root only; setup refuses
