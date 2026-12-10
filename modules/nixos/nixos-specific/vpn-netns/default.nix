@@ -229,6 +229,46 @@ in
           RestartSec = 10;
         };
       };
+      "vpn-netns-lan@" = {
+        description = "%i vpn namespace's LAN allowlist";
+        bindsTo = [ "vpn-netns@%i.service" ];
+        after = [ "vpn-netns@%i.service" ];
+        unitConfig.ConditionPathExists = "/etc/vpn-netns/%i.json";
+        serviceConfig = {
+          ExecStart = lib.escapeShellArgs [
+            "${pkgs.passt}/bin/pasta"
+            "--foreground"
+            "--quiet"
+            "--runas"
+            "0:0"
+            "--ns-ifname"
+            "lan"
+            "--address"
+            "192.0.2.2"
+            "--netmask"
+            "30"
+            "--gateway"
+            "192.0.2.1"
+            "--ipv4-only"
+            "--no-map-gw"
+            "-t"
+            "none"
+            "-u"
+            "none"
+            "-T"
+            "none"
+            "-U"
+            "none"
+            "--netns"
+            "/run/netns/vpn-%i"
+          ];
+          ExecStartPost = "${vpn-netns-exe} _lan_setup %i";
+          ExecStopPost = "${vpn-netns-exe} _lan_teardown %i";
+          TimeoutStartSec = 15;
+          Restart = "on-failure";
+          RestartSec = 5;
+        };
+      };
       "vpn-netns-uplink@" = {
         description = "%i vpn namespace's uplink for tailscaled";
         bindsTo = [ "vpn-netns@%i.service" ];

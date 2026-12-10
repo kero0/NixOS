@@ -1,6 +1,7 @@
 import argparse
 import base64
 import binascii
+import ipaddress
 import json
 import logging
 import os
@@ -12,7 +13,7 @@ import sys
 import tempfile
 import time
 from collections.abc import Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 
 logger = logging.getLogger("vpn-netns")
@@ -44,6 +45,10 @@ _TYPES_WITH_CONFIG = ("wireguard", "globalprotect")
 _DEFAULT_DNS = {"tailscale": ["100.100.100.100"]}
 _HOST_RESOLVERS = ("/run/nscd", "/run/systemd/resolve")
 _TAILSCALED_WAIT_SECONDS = 10.0
+_LAN_WAIT_SECONDS = 10.0
+_LAN_NETWORKS = tuple(
+    ipaddress.IPv4Network(network) for network in ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16")
+)
 _VPNC_REASON = "reason"
 _KILL_SWITCH = """table inet vpn-netns {
   chain output {
@@ -63,6 +68,7 @@ class Namespace:
     name: str
     type: str
     dns: list[str]
+    lan: list[str] = field(default_factory=list)
 
 
 @dataclass(slots=True)
@@ -117,6 +123,32 @@ def _units(name: str) -> list[str]:
     ]
 
 
+def _lan_unit(name: str) -> str:
+    return f"vpn-netns-lan@{name}.service"
+
+
+def _stop(name: str) -> None:
+    if not _systemctl("stop", *_units(name), _lan_unit(name)):
+        raise VpnError(f"{name}: couldn't stop namespace services, settings unchanged")
+
+
+def _check_lan(entries: object) -> list[str]:
+    if not isinstance(entries, list) or not all(isinstance(entry, str) for entry in entries):
+        raise VpnError("lan: expected a list of IPv4 addresses or CIDRs")
+    targets = []
+    for entry in entries:
+        try:
+            network = ipaddress.IPv4Network(entry, strict=False)
+        except ValueError:
+            raise VpnError(f"lan: {entry!r} isn't an IPv4 address or CIDR") from None
+        if not any(network.subnet_of(private) for private in _LAN_NETWORKS):
+            raise VpnError(f"lan: {entry!r} must be within an RFC1918 range")
+        target = str(network)
+        if target not in targets:
+            targets.append(target)
+    return targets
+
+
 def _check_name(name: str) -> str:
     if not _NAME.fullmatch(name):
         raise VpnError(f"{name}: names are up to 12 of a-z, 0-9 and -")
@@ -165,7 +197,7 @@ def _load(name: str) -> Namespace:
     dns = values.get("dns", [])
     if not isinstance(dns, list) or not all(isinstance(entry, str) for entry in dns):
         raise VpnError(f"{settings}: dns is a list of strings")
-    return Namespace(name=name, type=namespace_type, dns=dns)
+    return Namespace(name=name, type=namespace_type, dns=dns, lan=_check_lan(values.get("lan", [])))
 
 
 def _names() -> list[str]:
@@ -263,6 +295,121 @@ def _setup_tailscale(namespace: Namespace) -> None:
     _inside(namespace.name, _NFT, "-f", "-", input=_KILL_SWITCH.encode())
 
 
+def _lan_policy(namespace: Namespace) -> None:
+    name = namespace.name
+    _inside(name, _IP, "-4", "route", "replace", "unreachable", "default", "table", "100")
+    rules = json.loads(
+        subprocess.run(
+            [
+                _NSENTER,
+                f"--net={_netns_path(name)}",
+                _IP,
+                "-j",
+                "-4",
+                "rule",
+                "show",
+                "priority",
+                "100",
+            ],
+            check=True,
+            capture_output=True,
+            text=True,
+        ).stdout
+    )
+    policies = set()
+    for rule in rules:
+        destination = rule.get("dst", "0.0.0.0/0")
+        if "dstlen" in rule:
+            destination = f"{destination}/{rule['dstlen']}"
+        network = ipaddress.IPv4Network(destination, strict=False)
+        policies.add((str(rule.get("table")), str(network)))
+    for target in namespace.lan:
+        if ("100", target) not in policies:
+            _inside(
+                name, _IP, "-4", "rule", "add", "priority", "100", "to", target, "lookup", "100"
+            )
+
+
+def _setup_lan_filter(namespace: Namespace) -> None:
+    rules = [f'    oifname "lan" ip daddr {target} accept' for target in namespace.lan]
+    rules.append('    oifname "lan" drop')
+    entries = "\n".join(rules)
+    firewall = (
+        "table inet vpn-netns-lan {\n  chain output {\n"
+        "    type filter hook output priority filter; policy accept;\n"
+        f"{entries}\n  }}\n}}\n"
+    )
+    _inside(namespace.name, _NFT, "-f", "-", input=firewall.encode())
+    if namespace.lan:
+        _lan_policy(namespace)
+
+
+def _lan_setup(name: str) -> None:
+    _require_root("lan")
+    namespace = _load(name)
+    if not namespace.lan:
+        raise VpnError(f"{name}: lan is off")
+    try:
+        deadline = time.monotonic() + _LAN_WAIT_SECONDS
+        while True:
+            result = subprocess.run(
+                [_NSENTER, f"--net={_netns_path(name)}", _IP, "link", "show", "dev", "lan"],
+                check=False,
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+            )
+            if result.returncode == 0:
+                break
+            if time.monotonic() >= deadline:
+                raise VpnError(f"{name}: timed out waiting for lan TAP")
+            time.sleep(0.2)
+        _lan_policy(namespace)
+        _inside(
+            name, _IP, "-4", "address", "replace", "192.0.2.2/30", "dev", "lan", "noprefixroute"
+        )
+        for target in namespace.lan:
+            _inside(
+                name,
+                _IP,
+                "-4",
+                "route",
+                "replace",
+                target,
+                "via",
+                "192.0.2.1",
+                "dev",
+                "lan",
+                "onlink",
+                "table",
+                "100",
+            )
+        _inside(name, _IP, "link", "set", "lan", "up")
+    except (VpnError, subprocess.CalledProcessError, OSError):
+        _lan_teardown(name)
+        raise
+
+
+def _lan_teardown(name: str) -> None:
+    _require_root("lan")
+    _check_name(name)
+    result = subprocess.run(
+        [_NSENTER, f"--net={_netns_path(name)}", _IP, "link", "delete", "dev", "lan"],
+        check=False,
+        stderr=subprocess.DEVNULL,
+    )
+    if result.returncode != 0 and _netns_path(name).exists():
+        links = json.loads(
+            subprocess.run(
+                [_NSENTER, f"--net={_netns_path(name)}", _IP, "-j", "link", "show"],
+                check=True,
+                capture_output=True,
+                text=True,
+            ).stdout
+        )
+        if any(link.get("ifname") == "lan" for link in links):
+            raise VpnError(f"{name}: couldn't remove lan TAP")
+
+
 def setup(name: str) -> None:
     namespace = _load(name)
     _needs_config(namespace)
@@ -272,6 +419,7 @@ def setup(name: str) -> None:
     _run(_IP, "netns", "add", _netns(name))
     _inside(name, _IP, "link", "set", "lo", "up")
     try:
+        _setup_lan_filter(namespace)
         if namespace.type == "wireguard":
             _setup_wireguard(namespace)
         elif namespace.type == "tailscale":
@@ -484,7 +632,7 @@ def _tunnel_device(name: str) -> str | None:
         if len(fields) < 2:
             continue
         device = fields[1].split("@", 1)[0]
-        if device not in ("lo", "uplink"):
+        if device not in ("lo", "uplink", "lan"):
             return device
     return None
 
@@ -527,6 +675,8 @@ def _generate(unit_dir: Path) -> None:
         wanted = [(unit_dir / "multi-user.target.wants", service)]
         if namespace.type == "tailscale":
             wanted += [(unit_dir / f"{service}.wants", unit) for unit in (uplink, tailscaled)]
+        if namespace.lan:
+            wanted.append((unit_dir / f"{service}.wants", _lan_unit(name)))
         for wants_dir, unit in wanted:
             wants_dir.mkdir(parents=True, exist_ok=True)
             template = re.sub(r"@[^.]*\.", "@.", unit)
@@ -613,7 +763,11 @@ def _install_config(name: str, staged: Path) -> None:
 
 
 def _write_settings(namespace: Namespace) -> None:
-    contents = json.dumps({"type": namespace.type, "dns": namespace.dns}, indent=2) + "\n"
+    contents = json.dumps(
+        {"type": namespace.type, "dns": namespace.dns, "lan": _check_lan(namespace.lan)},
+        indent=2,
+    )
+    contents += "\n"
     descriptor, temporary = tempfile.mkstemp(prefix=".settings-", dir=_CONFIG_DIR)
     with os.fdopen(descriptor, "w") as settings:
         settings.write(contents)
@@ -621,8 +775,12 @@ def _write_settings(namespace: Namespace) -> None:
 
 
 def _start(namespace: Namespace) -> bool:
-    _systemctl("daemon-reload")
+    if not _systemctl("daemon-reload"):
+        logger.error("%s: couldn't reload namespace services", namespace.name)
+        return False
     units = _units(namespace.name) if namespace.type == "tailscale" else _units(namespace.name)[:1]
+    if namespace.lan:
+        units = [*units, _lan_unit(namespace.name)]
     if _systemctl("start", *units):
         return True
     logger.error("%s didn't start: systemctl status %s", namespace.name, " ".join(units))
@@ -722,11 +880,11 @@ def _edit(arguments: argparse.Namespace) -> bool:
         same_type = namespace_type == current.type
         default = current.dns if same_type else _DEFAULT_DNS.get(namespace_type, [])
         dns = _ask_dns(prompter, default)
-    namespace = Namespace(name=name, type=namespace_type, dns=dns)
+    namespace = Namespace(name=name, type=namespace_type, dns=dns, lan=current.lan)
     staged = None
     if namespace_type in _TYPES_WITH_CONFIG and source is not None:
         staged = _stage_config(name, namespace_type, source)
-    _systemctl("stop", *_units(name))
+    _stop(name)
     if staged is not None:
         _install_config(name, staged)
     if namespace_type not in _TYPES_WITH_CONFIG:
@@ -754,7 +912,7 @@ def _delete(arguments: argparse.Namespace) -> bool:
             raise VpnError(f"delete {name}: --yes, or run it on a terminal")
         if not prompter.confirm(f"delete {name}?"):
             return False
-    _systemctl("stop", *_units(name))
+    _stop(name)
     settings.unlink(missing_ok=True)
     config.unlink(missing_ok=True)
     _systemctl("daemon-reload")
@@ -762,6 +920,30 @@ def _delete(arguments: argparse.Namespace) -> bool:
     login = _TAILSCALE_STATE_DIR / name
     if login.exists() and (arguments.yes or prompter.confirm(f"remove its login in {login}?")):
         shutil.rmtree(login)
+    return True
+
+
+def _lan(arguments: argparse.Namespace) -> bool:
+    _require_root("lan")
+    namespace = _load(arguments.name)
+    action = arguments.action
+    if action == "list":
+        print("\n".join(namespace.lan) if namespace.lan else "off")
+        return True
+    if action == "off":
+        targets = []
+    else:
+        target = _check_lan([arguments.target])[0]
+        if action == "allow":
+            targets = _check_lan([*namespace.lan, target])
+        else:
+            targets = [entry for entry in namespace.lan if entry != target]
+    _stop(namespace.name)
+    namespace.lan = targets
+    _write_settings(namespace)
+    if not _start(namespace):
+        return False
+    logger.info("%s: lan %s", namespace.name, ", ".join(targets) if targets else "off")
     return True
 
 
@@ -775,6 +957,10 @@ def _internal(command: str, arguments: list[str]) -> int:
         _vpnc(arguments[0])
     elif command == "_generator" and arguments:
         _generate(Path(arguments[0]))
+    elif command == "_lan_setup" and len(arguments) == 1:
+        _lan_setup(arguments[0])
+    elif command == "_lan_teardown" and len(arguments) == 1:
+        _lan_teardown(arguments[0])
     else:
         logger.error("%s: bad arguments", command)
         return 2
@@ -816,6 +1002,13 @@ def _parser() -> argparse.ArgumentParser:
     tailscale.add_argument("arguments", nargs=argparse.REMAINDER, metavar="TAILSCALE-ARG")
     commands.add_parser("list", help="the namespaces and their state")
     commands.add_parser("status", help="the same as list")
+    lan = commands.add_parser("lan", help="allow selected LAN destinations outside the vpn")
+    lan.add_argument("name")
+    lan_actions = lan.add_subparsers(dest="action", required=True)
+    for action in ("allow", "remove", "revoke"):
+        lan_actions.add_parser(action).add_argument("target", metavar="IP_OR_CIDR")
+    for action in ("list", "off"):
+        lan_actions.add_parser(action)
     _add_wizard_arguments(commands.add_parser("create", help="add a namespace"))
     _add_wizard_arguments(commands.add_parser("edit", help="change a namespace"))
     delete = commands.add_parser("delete", help="remove a namespace")
@@ -848,6 +1041,8 @@ def _dispatch(arguments: argparse.Namespace) -> int:
         return 0 if _edit(arguments) else 1
     elif command == "delete":
         return 0 if _delete(arguments) else 1
+    elif command == "lan":
+        return 0 if _lan(arguments) else 1
     return 0
 
 

@@ -20,12 +20,19 @@ vpn-run - run a program in a network namespace whose only way out is a vpn
 
 **sudo vpn-netns tailscale** *name* *tailscale-arg*...
 
+**sudo vpn-netns lan** *name* **allow** *ip-or-cidr*
+
+**sudo vpn-netns lan** *name* **remove** *ip-or-cidr*
+
+**sudo vpn-netns lan** *name* **list**|**off**
+
 # DESCRIPTION
 
 Each namespace is a network namespace, **vpn-**_name_, with nothing in it but
-its vpn. **vpn-run** runs *command* in one as you, with your environment, so a
-browser or a game still gets wayland and sound. If the vpn drops, the
-program's traffic stops instead of going out directly.
+its vpn, unless you allow LAN destinations. **vpn-run** runs *command* in one
+as you, with your environment, so a browser or a game still gets wayland and
+sound. If the vpn drops, traffic through it stops instead of going out
+directly. Explicitly allowed LAN destinations stay reachable until **lan off**.
 
 Names resolve through the namespace's own resolv.conf. nscd and resolved are
 hidden from the program, since they'd look names up from the host's network.
@@ -80,6 +87,35 @@ directory, or a file in it, otherwise.
 
 **connect**, **tailscale**
 :   See TYPES.
+
+**lan** *name* **allow** *ip-or-cidr*
+:   Adds a destination that programs may reach outside the vpn. Only IPv4
+    addresses and CIDRs within 10.0.0.0/8, 172.16.0.0/12 or 192.168.0.0/16
+    are accepted. A bare address becomes /32; a CIDR is normalized to its
+    network. IPv6 LAN access is not supported. New namespaces allow none.
+
+**lan** *name* **remove** *ip-or-cidr*, **revoke** *ip-or-cidr*
+:   Removes an exact normalized entry, not a part of a larger allowed range.
+
+**lan** *name* **list**, **off**
+:   Lists the allowed destinations, or removes them all. Changes restart the
+    namespace and its helpers, not the applications. Programs already running keep their old
+    namespace, without its LAN helper; start them again to use the new list.
+    **edit** keeps the list even when changing vpn type.
+
+LAN access uses a separate pasta TAP named **lan** for every vpn type. Only
+the listed destinations get policy routes through it, ahead of Tailscale's
+exit-node routes. There is no LAN default route in the main table. The LAN
+table has an unreachable default so a failed helper cannot fall back to the
+vpn for these destinations. An output filter accepts only the listed IPv4
+destinations on **lan** and drops everything else there, including root's
+traffic. The Tailscale uplink and its nonroot drop rule are unchanged.
+
+The LAN helper uses **--runas 0:0** to attach to the root-owned namespace,
+retaining root like the Tailscale helper. It forwards through the host's
+routing decision, which may itself use a vpn; LAN access does not promise
+a physical ethernet path. Entries select destination addresses, not names;
+they do not change application DNS or discover local services.
 
 # TYPES
 
@@ -174,7 +210,8 @@ enter the namespaces.
 # FILES
 
 /etc/vpn-netns/_name_.json
-:   The namespace: {"type": ..., "dns": [...]}. A namespace without one isn't
+:   The namespace: {"type": ..., "dns": [...], "lan": [...]}. Older files
+    without **lan** allow no LAN destinations. A namespace without one isn't
     set up.
 
 /etc/vpn-netns/_name_.conf
