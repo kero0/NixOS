@@ -101,6 +101,39 @@ directory, or a file in it, otherwise.
     **sudo vpn-netns tailscale** *name* **up** [**--exit-node=**_host_], or
     **edit** to pick another exit node. With an exit node everything goes
     through it; without one programs reach the tailnet and nothing else.
+
+    The uplink runs pasta with **--runas 0:0**, rather than its default
+    nobody identity, to attach to the root-owned namespace. This retains
+    root in the helper. The attachment change is still unverified on a
+    real-root host. The application egress rule stays the same, nonroot
+    traffic cannot leave through uplink, and vpn-run still drops privileges.
+
+    Startup waits up to ten seconds for an uplink address and default route
+    in the same address family. A failure names
+    **vpn-netns-uplink@**_name_**.service**. tailscaled requires that unit
+    and stops when it stops.
+    The uplink retries after five seconds and pulls in tailscaled on start,
+    subject to systemd's start limit. After fixing a persistent failure,
+    use **systemctl reset-failed** and **systemctl restart** on the uplink
+    unit. Startup itself has a fifteen-second service timeout.
+
+    **up** and **login** refuse inactive namespace, uplink or daemon units
+    and name the unit to check with **systemctl status**. They wait up to
+    ten seconds for the daemon socket, then pass **--timeout=120s** to
+    tailscale unless you supply **--timeout** or **-timeout** yourself. The
+    create wizard uses the same bounded wait. **status** and other diagnostics are still
+    passed through when startup is broken.
+
+    Each daemon launch seeds a writable /etc/resolv.conf in its private
+    /etc for bootstrap lookups, then execs tailscaled in the same process.
+    tailscaled can replace that file when it accepts tailnet DNS settings.
+    **my.vpn.tailscaleBootstrapDns** defaults to
+    **[ "1.1.1.1" "9.9.9.9" ]**, so these queries go to Cloudflare and
+    Quad9. Override it with reachable upstream IP addresses if needed.
+    It must be nonempty and cannot contain loopback, unspecified,
+    IPv4-mapped or MagicDNS addresses. This does not change host DNS or
+    the resolver given to applications, whose default stays **100.100.100.100**.
+
     tailscaled gets out through an uplink that only root in the namespace may
     use. Programs use its resolver, 100.100.100.100, unless **--dns** says
     otherwise; without an exit node it may forward names outside the tailnet

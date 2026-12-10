@@ -440,7 +440,36 @@ def _tailscale(name: str, arguments: list[str]) -> None:
     namespace = _load(name)
     if namespace.type != "tailscale":
         raise VpnError(f"{name} isn't a tailscale namespace")
+    arguments = _tailscale_arguments(name, arguments)
     os.execv(_TAILSCALE, [_TAILSCALE, f"--socket={_socket(name)}", *arguments])
+
+
+def _tailscale_arguments(name: str, arguments: list[str]) -> list[str]:
+    if any(argument in ("--help", "-help", "-h") for argument in arguments):
+        return arguments
+    position = 0
+    while position < len(arguments) and arguments[position].startswith("-"):
+        position += 2 if arguments[position] in ("--socket", "-socket") else 1
+    if position >= len(arguments) or arguments[position] not in ("up", "login"):
+        return arguments
+    _check_tailscale_startup(name)
+    options = position + 1
+    flags = arguments[options:]
+    if not any(argument.partition("=")[0] in ("--timeout", "-timeout") for argument in flags):
+        return [*arguments[:options], "--timeout=120s", *arguments[options:]]
+    return arguments
+
+
+def _check_tailscale_startup(name: str) -> None:
+    for unit in _units(name):
+        if not _systemctl("is-active", "--quiet", unit):
+            raise VpnError(f"{name}: {unit} isn't active, check systemctl status {unit}")
+    if not _wait_for_tailscaled(name):
+        unit = _units(name)[2]
+        raise VpnError(
+            f"{name}: tailscaled socket timed out, check systemctl status {unit}, "
+            f"then log in with sudo vpn-netns tailscale {name} up"
+        )
 
 
 def _tunnel_device(name: str) -> str | None:
@@ -596,7 +625,7 @@ def _start(namespace: Namespace) -> bool:
     units = _units(namespace.name) if namespace.type == "tailscale" else _units(namespace.name)[:1]
     if _systemctl("start", *units):
         return True
-    logger.error("%s didn't start: systemctl status vpn-netns@%s", namespace.name, namespace.name)
+    logger.error("%s didn't start: systemctl status %s", namespace.name, " ".join(units))
     return False
 
 
@@ -610,8 +639,9 @@ def _wait_for_tailscaled(name: str) -> bool:
 
 
 def _tailscale_command(name: str, *arguments: str, capture: bool = False) -> str:
+    command = _tailscale_arguments(name, list(arguments))
     result = subprocess.run(
-        [_TAILSCALE, f"--socket={_socket(name)}", *arguments],
+        [_TAILSCALE, f"--socket={_socket(name)}", *command],
         check=False,
         stdout=subprocess.PIPE if capture else None,
         text=True,
@@ -624,12 +654,10 @@ def _tailscale_command(name: str, *arguments: str, capture: bool = False) -> str
 def _tailscale_login(name: str, prompter: Prompter, exit_node: str | None, *, log_in: bool) -> None:
     if not log_in and exit_node is None and not prompter.interactive:
         return
-    if not _wait_for_tailscaled(name):
-        raise VpnError(
-            f"{name}: tailscaled isn't answering, log in with sudo vpn-netns tailscale {name} up"
-        )
     if log_in:
         _tailscale_command(name, "up")
+    else:
+        _check_tailscale_startup(name)
     if exit_node is None and prompter.interactive:
         print(_tailscale_command(name, "exit-node", "list", capture=True), end="")
         question = "exit node (empty for none)" if log_in else "exit node (empty to keep it)"

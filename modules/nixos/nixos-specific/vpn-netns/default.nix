@@ -13,6 +13,49 @@ let
     ;
   cfg = config.my.vpn;
 
+  bootstrapAddress =
+    address:
+    let
+      octet = "(25[0-5]|2[0-4][0-9]|1[0-9]{2}|[1-9]?[0-9])";
+      ipv4 = builtins.match "${octet}\\.${octet}\\.${octet}\\.${octet}" address != null;
+      halves = lib.splitString "::" address;
+      groups = lib.filter (group: group != "") (lib.splitString ":" address);
+      nonzero = lib.filter (group: builtins.match "0*" group == null) groups;
+      hexGroups = builtins.all (
+        half:
+        half == ""
+        || builtins.all (group: builtins.match "[0-9a-fA-F]{1,4}" group != null) (lib.splitString ":" half)
+      ) halves;
+      ipv6 =
+        hexGroups
+        && (
+          (builtins.length halves == 1 && builtins.length groups == 8)
+          || (builtins.length halves == 2 && builtins.length groups < 8)
+        );
+      loopback6 = builtins.length nonzero == 1 && builtins.match "0*1" (builtins.head nonzero) != null;
+      mapped6 = builtins.length nonzero >= 2 && lib.toLower (builtins.head nonzero) == "ffff";
+      magicDns6 = builtins.match "fd7a:115c:a1e0:(0*:)*0*53" (lib.toLower address) != null;
+    in
+    (
+      ipv4
+      && !(lib.hasPrefix "127." address)
+      && !(builtins.elem address [
+        "0.0.0.0"
+        "100.100.100.100"
+      ])
+    )
+    || (ipv6 && nonzero != [ ] && !loopback6 && !mapped6 && !magicDns6);
+
+  bootstrapResolv = pkgs.writeText "vpn-netns-bootstrap-resolv.conf" (
+    lib.concatMapStrings (address: "nameserver ${address}\n") cfg.tailscaleBootstrapDns
+  );
+
+  tailscaledStart = pkgs.writeShellScript "vpn-netns-tailscaled-start" ''
+    set -eu
+    ${pkgs.coreutils}/bin/install -m 0644 ${bootstrapResolv} /etc/resolv.conf
+    exec "$@"
+  '';
+
   tools = {
     ip = "${pkgs.iproute2}/bin/ip";
     wg = "${pkgs.wireguard-tools}/bin/wg";
@@ -142,6 +185,22 @@ in
         %u their uid.
       '';
     };
+    tailscaleBootstrapDns = mkOption {
+      type = types.addCheck (types.listOf (types.addCheck types.str bootstrapAddress)) (
+        addresses: addresses != [ ]
+      );
+      default = [
+        "1.1.1.1"
+        "9.9.9.9"
+      ];
+      description = ''
+        DNS servers for tailscaled before it connects, reachable through the
+        namespace's uplink. Defaults send these queries to Cloudflare and Quad9.
+        A nonempty list of IPv4 or hexadecimal IPv6 addresses, without loopback,
+        unspecified, IPv4-mapped or Tailscale's MagicDNS addresses. This only
+        sets the daemon's private resolver, not host DNS or vpn-run's MagicDNS.
+      '';
+    };
   };
 
   config = mkIf cfg.enable {
@@ -174,12 +233,15 @@ in
         description = "%i vpn namespace's uplink for tailscaled";
         bindsTo = [ "vpn-netns@%i.service" ];
         after = [ "vpn-netns@%i.service" ];
+        wants = [ "vpn-netns-tailscaled@%i.service" ];
         unitConfig.ConditionPathExists = "/etc/vpn-netns/%i.json";
         serviceConfig = {
           ExecStart = lib.escapeShellArgs [
             "${pkgs.passt}/bin/pasta"
             "--foreground"
             "--quiet"
+            "--runas"
+            "0:0"
             "--config-net"
             "--ns-ifname"
             "uplink"
@@ -195,12 +257,36 @@ in
             "--netns"
             "/run/netns/vpn-%i"
           ];
+          ExecStartPost = "${pkgs.writeShellScript "vpn-netns-uplink-ready" ''
+            name=$1
+            ready() {
+              local address route
+              address=$(${tools.ip} -n "vpn-$name" "$1" -o address show dev uplink scope global 2>/dev/null) &&
+                [ -n "$address" ] &&
+                route=$(${tools.ip} -n "vpn-$name" "$1" route show default dev uplink 2>/dev/null) &&
+                [ -n "$route" ]
+            }
+            for attempt in {1..50}; do
+              if ready -4 || ready -6; then
+                exit 0
+              fi
+              ${pkgs.coreutils}/bin/sleep 0.2
+            done
+            echo "vpn-netns-uplink@$name.service: timed out waiting for uplink address and default route" >&2
+            exit 1
+          ''} %i";
+          TimeoutStartSec = 15;
           Restart = "on-failure";
+          RestartSec = 5;
         };
       };
       "vpn-netns-tailscaled@" = {
         description = "%i vpn namespace's tailscaled";
-        bindsTo = [ "vpn-netns@%i.service" ];
+        bindsTo = [
+          "vpn-netns@%i.service"
+          "vpn-netns-uplink@%i.service"
+        ];
+        requires = [ "vpn-netns-uplink@%i.service" ];
         after = [
           "vpn-netns@%i.service"
           "vpn-netns-uplink@%i.service"
@@ -212,6 +298,7 @@ in
         ];
         serviceConfig = {
           ExecStart = lib.escapeShellArgs [
+            "${tailscaledStart}"
             "${pkgs.tailscale}/bin/tailscaled"
             "--state=/var/lib/vpn-netns/%i/tailscaled.state"
             "--socket=/run/vpn-netns/%i/tailscaled.sock"
