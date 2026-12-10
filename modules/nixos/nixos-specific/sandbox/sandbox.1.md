@@ -149,6 +149,38 @@ enter the namespaces.
 
 # EXAMPLES
 
+## Browsers in Nix
+
+**my.sandbox.browsers** is a list of browser and sandbox pairs, empty by
+default. It needs **my.sandbox.enable**:
+
+    my.sandbox.browsers = [
+      { sandbox = "main"; browser = "chromium"; }
+      { sandbox = "games"; browser = "vivaldi"; }
+    ];
+
+Browsers are **chromium** or **vivaldi**. Sandbox names start with a letter
+or digit, followed by letters, digits, **-** or **\_**. Duplicate pairs are
+an error. Each pair adds a **my.wrappers** entry with a desktop launcher,
+without an overlay. The commands above are **chromium-main** and
+**vivaldi-games**, and their desktop names end with **(main)** and
+**(games)**.
+
+When the user's Home Manager browser is enabled and has a **finalPackage**,
+the launcher uses it, including its command line arguments. Otherwise it
+uses the nixpkgs browser package. Home Manager's browser settings and
+extensions in the host home are not automatically exposed inside the
+sandbox.
+
+These entries don't create a sandbox, its home or its JSON settings. Run
+**sandbox create main** and **sandbox create games** first. The launchers
+refuse to run until their sandbox exists. Choose networking with
+**sandbox create** or **sandbox edit**; no network setting comes from the
+sandbox's name. The JSON settings and sandbox homes stay managed by those
+commands.
+
+## Other programs
+
     sandbox create games --input
     cd ~/.local/share/sandboxes/games/Celeste && sandbox-games ./Celeste
     sandbox create celeste --command ~/Games/celeste/Celeste \

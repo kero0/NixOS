@@ -11,7 +11,31 @@
 
     vpn.enable = true;
 
-    sandbox.enable = true;
+    sandbox = {
+      enable = true;
+      browsers = [
+        {
+          sandbox = "main";
+          browser = "chromium";
+        }
+        {
+          sandbox = "research";
+          browser = "chromium";
+        }
+        {
+          sandbox = "school";
+          browser = "chromium";
+        }
+        {
+          sandbox = "main";
+          browser = "vivaldi";
+        }
+        {
+          sandbox = "games";
+          browser = "vivaldi";
+        }
+      ];
+    };
 
     services = {
       basic.enable = true;
