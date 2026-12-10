@@ -103,7 +103,7 @@ let
           printf '#!%s\nexec %s %s "$@"\n' ${pkgs.runtimeShell} ${launcher name w} "$program" > $out/bin/$target
           chmod +x $out/bin/$target
           rewrite+=(-e "s|${programs}/bin/$base\b|$out/bin/$target|g" -e "s|${package}/bin/$base\b|$out/bin/$target|g")
-          rewrite+=(-e "s|$(readlink -f "$program")\b|$out/bin/$target|g" -e "s|^\(Exec[A-Za-z]*\)=\([^ ]*/\)\?$base\([[:space:]]\|$\)|\1=$out/bin/$target\3|" -e "s|^TryExec=.*||")
+          rewrite+=(-e "s|$(readlink -f "$program")\b|$out/bin/$target|g" -e "s#^\(Exec[A-Za-z]*\)=\([^ ]*/\)\?$base\([[:space:]]\|$\)#\1=$out/bin/$target\3#" -e "s|^TryExec=.*||")
         done
         copy() {
           local dir=$1
