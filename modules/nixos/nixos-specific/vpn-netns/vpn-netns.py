@@ -367,6 +367,7 @@ def _lan_setup(name: str) -> None:
         _inside(
             name, _IP, "-4", "address", "replace", "192.0.2.2/30", "dev", "lan", "noprefixroute"
         )
+        _inside(name, _IP, "link", "set", "lan", "up")
         for target in namespace.lan:
             _inside(
                 name,
@@ -383,7 +384,6 @@ def _lan_setup(name: str) -> None:
                 "table",
                 "100",
             )
-        _inside(name, _IP, "link", "set", "lan", "up")
     except (VpnError, subprocess.CalledProcessError, OSError):
         _lan_teardown(name)
         raise
