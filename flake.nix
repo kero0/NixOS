@@ -159,6 +159,7 @@
           ipath = hostDir;
         })
         ++ [
+          ./modules/keyboard.nix
           inputs.nix-index-database.homeModules.nix-index
           inputs.catppuccin.homeModules.catppuccin
           {
@@ -228,6 +229,7 @@
             (if isDarwin then ./modules/nixos/nixos-specific else ./modules/nixos/darwin-specific)
           ];
         }
+        ++ [ ./modules/keyboard.nix ]
         ++ lib.optionals (builtins.pathExists hostDir) (umport {
           ipath = hostDir;
         })

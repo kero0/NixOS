@@ -2,6 +2,7 @@
   pkgs,
   lib,
   config,
+  myuser,
   public-keys,
   ...
 }:
@@ -14,7 +15,7 @@ in
     enable = mkEnableOption "Setup a user with my personal settings";
     username = mkOption {
       type = types.str;
-      default = throw "config.my.user.username must be set";
+      default = myuser;
     };
     passwordHash = mkOption {
       type = types.nullOr types.str;

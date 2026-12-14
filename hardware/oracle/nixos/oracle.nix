@@ -42,30 +42,35 @@ in
       skillsRepo = "kero0/skills";
     };
     voice.enable = true;
+    memory.ask = false;
 
-    # nixpkgs is behind, same pin as the desktop
-    llama.package =
-      (pkgs.llama-cpp.override {
-        cudaSupport = true;
-      }).overrideAttrs
-        (old: {
-          version = "1.0.0";
-          src = old.src.override {
-            tag = "v1.0.0";
-            hash = "sha256-aYziwYzK9Zj7sopAEsrANhMGs4BO0F2g0cDCGmYLxDA=";
-          };
-          npmDepsHash = "sha256-0OJIueUN5oD/V2NtVcXTiRW59u2tJIG3OxW8aJ8JDBY=";
-          disabledTests = (old.disabledTests or [ ]) ++ [
-            "test-kv-cache-scales"
-            "test-conversion-fp8"
-          ];
-        });
+    llama = {
+      model = "qwen3.6-35b";
+      parallel = 2;
+      package =
+        (pkgs.llama-cpp.override {
+          cudaSupport = true;
+        }).overrideAttrs
+          (old: {
+            version = "1.0.0";
+            src = old.src.override {
+              tag = "v1.0.0";
+              hash = "sha256-aYziwYzK9Zj7sopAEsrANhMGs4BO0F2g0cDCGmYLxDA=";
+            };
+            npmDepsHash = "sha256-0OJIueUN5oD/V2NtVcXTiRW59u2tJIG3OxW8aJ8JDBY=";
+            disabledTests = (old.disabledTests or [ ]) ++ [
+              "test-kv-cache-scales"
+              "test-conversion-fp8"
+            ];
+          });
+    };
 
     chat = {
       enable = true;
       homeserver = "https://matrix.whvdjsi.duckdns.org";
       homeserverAddress = "10.5.10.147";
       allowedUsers = [ "@kirols:whvdjsi.duckdns.org" ];
+      reflectModel = "qwen3.5-4b";
     };
   };
 }

@@ -27,7 +27,7 @@ _CAT = "@cat@"
 _NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]*")
 _VPN_NAME = re.compile(r"[a-z0-9][a-z0-9-]{0,11}")
 _NETWORKS = ("none", "host")
-_DISPLAYS = ("x11", "wayland", "none")
+_DISPLAYS = ("x11", "wayland", "both", "none")
 _HOMES = "~/.local/share/sandboxes"
 _HIDDEN = ("/etc/vpn-netns", "/etc/NetworkManager/system-connections")
 _X11_SOCKETS = "/tmp/.X11-unix"
@@ -52,6 +52,8 @@ class Settings:
     steam_run: str
     xwayland_satellite: str
     fresh_proc: bool
+    xdg_config_dirs: str = ""
+    xdg_data_dirs: str = ""
 
     @classmethod
     def load(cls, path: Path) -> "Settings":
@@ -62,6 +64,8 @@ class Settings:
                 steam_run=data["steamRun"],
                 xwayland_satellite=data["xwaylandSatellite"],
                 fresh_proc=data["freshProc"] is True,
+                xdg_config_dirs=data.get("xdgConfigDirs", ""),
+                xdg_data_dirs=data.get("xdgDataDirs", ""),
             )
         except (OSError, ValueError, KeyError) as error:
             raise SandboxError(f"{path}: {error}") from None
@@ -297,6 +301,10 @@ def _bwrap_arguments(
         "--setenv", "LANG", os.environ.get("LANG") or "C.UTF-8",
         "--setenv", "TERM", os.environ.get("TERM") or "dumb",
     ]  # fmt: skip
+    if settings.xdg_config_dirs:
+        arguments += ["--setenv", "XDG_CONFIG_DIRS", settings.xdg_config_dirs]
+    if settings.xdg_data_dirs:
+        arguments += ["--setenv", "XDG_DATA_DIRS", settings.xdg_data_dirs]
     if sandbox.network == "none":
         arguments.append("--unshare-net")
     for path in _HIDDEN:
@@ -327,10 +335,10 @@ def _bwrap_arguments(
         for device in _input_devices():
             arguments += ["--dev-bind", device, device]
         arguments += ["--ro-bind-try", "/run/udev", "/run/udev"]
-    if sandbox.display == "wayland":
+    if sandbox.display in ("wayland", "both"):
         wayland = os.environ.get("WAYLAND_DISPLAY")
         if not wayland:
-            raise SandboxError(f"{name} wants wayland and there's no WAYLAND_DISPLAY")
+            raise SandboxError(f"{name} wants {sandbox.display} and there's no WAYLAND_DISPLAY")
         socket = f"{runtime}/{wayland}"
         arguments += [
             "--ro-bind", socket, socket,
@@ -428,7 +436,7 @@ def _run(name: str, arguments: list[str], locations: Locations) -> int:
         launch = [settings.vpn_run, sandbox.network, _BWRAP]
     signal.signal(signal.SIGINT, _interrupt)
     signal.signal(signal.SIGTERM, _interrupt)
-    if sandbox.display != "x11":
+    if sandbox.display not in ("x11", "both"):
         return _launch([*launch, *bwrap, "--", *command], x11=False)
 
     satellite: subprocess.Popen[bytes] | None = None

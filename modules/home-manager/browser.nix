@@ -7,7 +7,6 @@
 let
   inherit (lib)
     attrsets
-    lists
     mkDefault
     mkEnableOption
     mkIf
@@ -43,7 +42,7 @@ in
             enable = true;
             inherit (cfg) commandLineArgs;
             package = mkIf pkgs.stdenv.hostPlatform.isDarwin null;
-            extensions = [
+            extensions = mkIf (pkg != "google-chrome") [
               # ublock origin lite
               { id = "ddkjiahejlhfcafbddmgiahcphecmpfh"; }
               # bitwarden
@@ -52,13 +51,12 @@ in
               { id = "nffaoalbilbmmfgbnbgppjihopabppdk"; }
               # sponsorblock
               { id = "mnjggcdmjocbbbhaepdhchncahnbgone"; }
-            ]
-            # nordvpn
-            ++ lists.optional (pkg == "vivaldi") { id = "fjoaledfpmneenckfbpdfhkmimnjocfa"; };
+            ];
           };
         })
         [
           "chromium"
+          "google-chrome"
           "vivaldi"
         ]
     );

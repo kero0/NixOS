@@ -809,6 +809,44 @@ def _tailscale_command(name: str, *arguments: str, capture: bool = False) -> str
     return result.stdout or ""
 
 
+def _wait_for_tailscale_ready(name: str) -> None:
+    deadline = time.monotonic() + _TAILSCALED_WAIT_SECONDS
+    while time.monotonic() <= deadline:
+        result = subprocess.run(
+            [_TAILSCALE, f"--socket={_socket(name)}", "status", "--json"],
+            check=False,
+            capture_output=True,
+            text=True,
+        )
+        if result.returncode == 0:
+            try:
+                status = json.loads(result.stdout)
+            except ValueError:
+                status = {}
+            state = status.get("BackendState")
+            if state == "Running" and status.get("Peer"):
+                return
+            if state in ("NeedsLogin", "NeedsMachineAuth", "Stopped"):
+                return
+        time.sleep(0.2)
+
+
+def _tailscale_exit_nodes(name: str) -> str | None:
+    _wait_for_tailscale_ready(name)
+    result = subprocess.run(
+        [_TAILSCALE, f"--socket={_socket(name)}", "exit-node", "list"],
+        check=False,
+        capture_output=True,
+        text=True,
+    )
+    if result.returncode == 0:
+        return result.stdout or ""
+    output = f"{result.stdout or ''}\n{result.stderr or ''}".strip()
+    if "no exit nodes found" in output.lower():
+        return None
+    raise VpnError(f"{name}: tailscale exit-node list failed" + (f": {output}" if output else ""))
+
+
 def _tailscale_login(name: str, prompter: Prompter, exit_node: str | None, *, log_in: bool) -> None:
     if not log_in and exit_node is None and not prompter.interactive:
         return
@@ -817,7 +855,8 @@ def _tailscale_login(name: str, prompter: Prompter, exit_node: str | None, *, lo
     else:
         _check_tailscale_startup(name)
     if exit_node is None and prompter.interactive:
-        print(_tailscale_command(name, "exit-node", "list", capture=True), end="")
+        nodes = _tailscale_exit_nodes(name)
+        print(nodes if nodes is not None else "no exit nodes found\n", end="")
         question = "exit node (empty for none)" if log_in else "exit node (empty to keep it)"
         exit_node = prompter.ask(question) or None
         if exit_node == "none":

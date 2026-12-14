@@ -76,6 +76,7 @@ tooltip label {
 #backlight,
 #pulseaudio,
 #network,
+#power-profiles-daemon,
 #battery {
 	padding-left: 10px;
 	padding-right: 10px;
@@ -103,6 +104,15 @@ tooltip label {
 }
 #network.disconnected {
     color: @mauve;
+}
+#power-profiles-daemon.performance {
+    color: @red;
+}
+#power-profiles-daemon.balanced {
+    color: @blue;
+}
+#power-profiles-daemon.power-saver {
+    color: @green;
 }
 #tray {
     padding-right: 8px;

@@ -92,7 +92,9 @@ For **create** and **edit**:
     this program, since anything on the desktop's shared X server can read
     every other X program's windows and keys. **wayland**: the compositor's
     socket, which trusts the program with Hyprland's virtual keyboard,
-    screencopy and clipboard protocols. **none**.
+    screencopy and clipboard protocols. **both**: the Wayland socket plus a
+    private xwayland-satellite X server (for Wayland apps that also launch
+    X11-only programs like UE5 games). **none**.
 
 **\-\-gpu**, **\-\-no-gpu**
 :   On by default: /dev/dri, the drivers, and /sys read-only (hardware ids
@@ -178,6 +180,34 @@ refuse to run until their sandbox exists. Choose networking with
 **sandbox create** or **sandbox edit**; no network setting comes from the
 sandbox's name. The JSON settings and sandbox homes stay managed by those
 commands.
+
+## File managers in Nix
+
+**my.sandbox.fileManagers** is a list of sandbox names, empty by default. It
+needs **my.sandbox.enable**:
+
+    my.sandbox.fileManagers = [ "games" "games-offline" ];
+
+Each name adds a **my.wrappers** entry (**files-**_name_) wrapping Thunar with
+**thunar-archive-plugin** and **file-roller**, plus a desktop launcher whose
+name ends with **(**_name_**)**. Right-click **Extract Here** and
+double-clicking extracted binaries both run inside that sandbox.
+
+Sandboxes also set **XDG_CONFIG_DIRS** and **XDG_DATA_DIRS** to built-in
+default apps (Thunar for folders / browser "Show in folder", immediate
+extraction via File Roller when double-clicking archives, Wine for Windows
+`.exe`/`.msi`, mpv for media, feh for images, zathura for PDFs, and mousepad
+for text) and Thunar custom actions (**Execute Script** and **Open Terminal
+Here**) so opening files, folders, or scripts from inside a sandbox stays
+inside it.
+
+For untrusted games that shouldn't share the browser's network or profile,
+bind a shared dropbox folder into both sandboxes and extract/launch from the
+offline one:
+
+    mkdir -p ~/Games/inbox
+    sandbox edit games --bind ~/Games/inbox
+    sandbox create games-offline --network none --input --bind ~/Games/inbox --yes
 
 ## Other programs
 
