@@ -1,5 +1,13 @@
-{ config, ... }:
 {
+  config,
+  lib,
+  myuser,
+  ...
+}:
+{
+  catppuccin.enable = lib.mkForce false;
+  home-manager.users.${myuser}.catppuccin.enable = lib.mkForce false;
+
   system.switch.inhibitors.systemd = config.systemd.package.version;
   security.sudo.wheelNeedsPassword = false;
   services.journald.settings.Journal.SystemMaxUse = "100M";
