@@ -6,6 +6,7 @@
 }:
 let
   inherit (lib) mkIf mkLuaInline;
+  inherit (builtins) concatLists genList toString;
   mod = "SUPER";
   terminal = "${config.programs.kitty.package}/bin/kitty";
   fileManager = "${pkgs.nautilus}/bin/nautilus";
@@ -15,7 +16,7 @@ in
 {
   config = mkIf config.my.home.hyprland.enable {
     wayland.windowManager.hyprland.settings = {
-      mod._var = "SUPER";
+      mod._var = mod;
       gesture = [
         {
           _args = [
@@ -83,11 +84,11 @@ in
             "${mod}         + f" = ''hl.dsp.window.fullscreen({mode = "fullscreen", action = "toggle"})'';
             "${mod} + SHIFT + N" = exec "swaync-client -t -sw";
             "${mod} + SHIFT + Return" = exec "${fileManager}";
-            "${mod} + CTRL  + Return" = exec "${terminal}";
+            "${mod} +       + Return" = exec "${terminal}";
+            "${mod} + CTRL  + Return" = exec "pypr toggle term";
             "${mod}         + s" = exec menu;
             "${mod} + CTRL  + b" = exec "pypr toggle bluetooth";
             "${mod} + CTRL  + v" = exec "pypr toggle volume";
-            "${mod}         + Return" = exec "pypr toggle term";
 
             "${mod} +       + k" = ''hl.dsp.layout("focus l")'';
             "${mod} +       + j" = ''hl.dsp.layout("focus r")'';
@@ -97,7 +98,6 @@ in
 
             "${mod} + SHIFT + k" = ''hl.dsp.layout("swapcol l")'';
             "${mod} + SHIFT + j" = ''hl.dsp.layout("swapcol r")'';
-            # "${mod} + SHIFT + :" = ''hl.dsp.layout("promote")'';
           }
         ++ [
           {
@@ -122,11 +122,12 @@ in
             ];
           }
         ]
-        ++ (builtins.concatLists (
-          builtins.genList (
+        ++ (
+          concatLists
+          <| genList (
             x:
             let
-              ws = toString (lib.mod (x + 1) 10);
+              ws = toString <| lib.mod (x + 1) 10;
             in
             [
               {
@@ -143,7 +144,7 @@ in
               }
             ]
           ) 10
-        ));
+        );
     };
   };
 }
