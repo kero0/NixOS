@@ -52,6 +52,7 @@ in
             "cpu"
             "network"
             "clock"
+            "power-profiles-daemon"
             "battery"
             "tray"
           ];
@@ -105,6 +106,17 @@ in
             format = " {:%I:%M %p}";
             tooltip = true;
             tooltip-format = " {:%I:%M %p  %A %b %d}";
+          };
+          power-profiles-daemon = {
+            format = "{icon}";
+            tooltip-format = "Power profile: {profile}\nDriver: {driver}";
+            tooltip = true;
+            format-icons = {
+              default = "";
+              performance = "";
+              balanced = "";
+              power-saver = "";
+            };
           };
           battery = {
             states = {

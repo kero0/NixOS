@@ -4,18 +4,6 @@
     # BT
     blueman.enable = true;
 
-    # Mouse
-    libinput = {
-      enable = true;
-      touchpad = {
-        tapping = true;
-        horizontalScrolling = true;
-        naturalScrolling = true;
-        accelSpeed = "0.45";
-        accelProfile = "adaptive";
-      };
-    };
-
     # touchscreen
     xserver = {
       wacom.enable = true;
@@ -37,6 +25,13 @@
     enableAllFirmware = true;
     enableRedistributableFirmware = true;
   };
+
+  environment.etc."libinput/local-overrides.quirks".text = ''
+    [Elan Touchpad]
+    MatchName=*Elan Touchpad*
+    MatchBus=i2c
+    AttrPressureRange=50:40
+  '';
 
   # Networking
   time.timeZone = "America/Detroit";

@@ -19,8 +19,8 @@ in
 
     services = {
       logind.settings.Login = {
-        HandleLidSwitch = "hybrid-sleep";
-        HandleLidSwitchExternalPower = "hybrid-sleep";
+        HandleLidSwitch = "sleep";
+        HandleLidSwitchExternalPower = "sleep";
       };
 
       pipewire = {
@@ -30,12 +30,10 @@ in
         pulse.enable = true;
       };
 
-      thermald.enable = true;
-      power-profiles-daemon.enable = false;
-      # the battery charge start threshold is per machine (Dell and Lenovo accept different
-      # ranges): set services.tlp.settings.START_CHARGE_THRESH_BAT0 in the host's config
-      tlp = {
+      thermald.enable = lib.mkDefault true;
+      tlp = lib.mkDefault {
         enable = true;
+        pd.enable = true;
         settings = {
           CPU_SCALING_GOVERNOR_ON_AC = "performance";
           CPU_SCALING_GOVERNOR_ON_BAT = "powersave";

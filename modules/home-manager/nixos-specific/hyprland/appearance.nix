@@ -21,7 +21,7 @@ in
       {
         scrolling = {
           fullscreen_on_one_column = true;
-          column_width = 0.5;
+          column_width = 1;
         };
       }
       {

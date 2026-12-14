@@ -3,24 +3,13 @@
   catppuccin.enable = lib.mkForce false;
 
   my.home = {
-    bat.enable = true;
-    bottom.enable = true;
-    curl.enable = true;
-    email.mainAddress = "kbakheat@gmail.com";
-    git = {
-      enable = true;
-      userName = "kero0";
-    };
+    server.enable = true;
+    atuin.enable = false;
     gpg.enable = true;
     ssh.enable = true;
-    zoxide.enable = true;
-
     shell = {
-      alias.enable = true;
-      readline.enable = true;
+      bash.enable = false;
       tools.enable = true;
-      starship.enable = true;
-      zsh.enable = true;
     };
   };
 }

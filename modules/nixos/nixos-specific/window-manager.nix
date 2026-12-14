@@ -4,12 +4,53 @@
   ...
 }:
 let
-  inherit (lib) mkEnableOption;
+  inherit (lib) mkDefault mkIf;
   cfg = config.my.desktop;
 in
 {
-  options.my.desktop.enable = mkEnableOption "Enable my desktop gui";
-  config = lib.mkIf cfg.enable {
+  config = mkIf cfg.enable {
+    my = mkDefault {
+      gaming.enable = true;
+      samba.enable = true;
+      scripts.enable = true;
+      virtualization.enable = true;
+      vpn.enable = true;
+      services = {
+        basic.enable = true;
+        tailscale.enable = true;
+      };
+
+      sandbox = {
+        enable = true;
+        fileManagers = [
+          "games"
+          "games-offline"
+        ];
+        browsers = [
+          {
+            sandbox = "main";
+            browser = "chromium";
+          }
+          {
+            sandbox = "research";
+            browser = "chromium";
+          }
+          {
+            sandbox = "school";
+            browser = "chromium";
+          }
+          {
+            sandbox = "main";
+            browser = "vivaldi";
+          }
+          {
+            sandbox = "games";
+            browser = "vivaldi";
+          }
+        ];
+      };
+    };
+
     programs = {
       hyprland = {
         enable = true;

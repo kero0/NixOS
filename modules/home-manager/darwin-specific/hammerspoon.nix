@@ -1,3 +1,4 @@
+{ config, lib, ... }:
 {
   home = {
     file = {
@@ -16,6 +17,43 @@
         end
 
         cmdQ = hs.hotkey.bind({"cmd"},"q", quit)
+      ''
+      + lib.optionalString config.my.keyboard.enable ''
+
+        -- Tap Control (including Caps Lock mapped to Control) for Escape
+        local ctrlPressedAt = nil
+        local ctrlUsedWithOther = false
+        local ctrlTapTimeout = 0.25
+
+        ctrlTapFlags = hs.eventtap.new({ hs.eventtap.event.types.flagsChanged }, function(evt)
+            local flags = evt:getFlags()
+            local onlyCtrl = flags.ctrl and not (flags.cmd or flags.alt or flags.shift or flags.fn)
+            if onlyCtrl then
+                if not ctrlPressedAt then
+                    ctrlPressedAt = hs.timer.secondsSinceEpoch()
+                    ctrlUsedWithOther = false
+                end
+            elseif ctrlPressedAt then
+                local elapsed = hs.timer.secondsSinceEpoch() - ctrlPressedAt
+                local sendEsc = (not flags.ctrl) and (not ctrlUsedWithOther) and (elapsed < ctrlTapTimeout)
+                ctrlPressedAt = nil
+                ctrlUsedWithOther = false
+                if sendEsc then
+                    hs.eventtap.keyStroke({}, "escape", 0)
+                end
+            end
+            return false
+        end)
+
+        ctrlTapKeys = hs.eventtap.new({ hs.eventtap.event.types.keyDown }, function()
+            if ctrlPressedAt then
+                ctrlUsedWithOther = true
+            end
+            return false
+        end)
+
+        ctrlTapFlags:start()
+        ctrlTapKeys:start()
       '';
     };
   };

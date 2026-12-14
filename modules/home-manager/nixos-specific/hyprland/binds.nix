@@ -22,6 +22,15 @@ in
             {
               fingers = 3;
               direction = "horizontal";
+              action = "scroll_move";
+            }
+          ];
+        }
+        {
+          _args = [
+            {
+              fingers = 4;
+              direction = "horizontal";
               action = "workspace";
             }
           ];
@@ -36,6 +45,8 @@ in
             ];
           })
           {
+            "XF86PickupPhone" = exec "playerctl play-pause";
+            "XF86HangupPhone" = exec "playerctl play-pause";
             "XF86AudioPlay" = exec "playerctl play-pause";
             "XF86AudioNext" = exec "playerctl next";
             "XF86AudioPrev" = exec "playerctl previous";
@@ -89,20 +100,6 @@ in
             # "${mod} + SHIFT + :" = ''hl.dsp.layout("promote")'';
           }
         ++ [
-          {
-            _args = [
-              "Caps_Lock"
-              (mkLuaInline <| exec "swayosd-client --caps-lock")
-              { release = true; }
-            ];
-          }
-          {
-            _args = [
-              "CAPS + Caps_Lock"
-              (mkLuaInline <| exec "swayosd-client --caps-lock")
-              { release = true; }
-            ];
-          }
           {
             _args = [
               "${mod} +       + mouse:272"

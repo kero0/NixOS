@@ -11,7 +11,10 @@ in
 {
   options.my.home.curl.enable = mkEnableOption "Enable curl";
   config = mkIf cfg.enable {
-    home.packages = [ pkgs.curl ];
+    home.packages = [
+      pkgs.curl
+      pkgs.dig
+    ];
     xdg.configFile.".curlrc".text = ''
       # max time in seconds to connect
       connect-timeout = 15
