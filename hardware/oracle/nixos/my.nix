@@ -1,7 +1,6 @@
 {
   my = {
-    # off until I've checked it
-    autoUpgrade.enable = false;
+    autoUpgrade.enable = true;
     server.enable = true;
   };
 }
