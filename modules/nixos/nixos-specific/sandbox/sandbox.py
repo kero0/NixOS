@@ -52,6 +52,7 @@ class Settings:
     steam_run: str
     xwayland_satellite: str
     fresh_proc: bool
+    dbus_run_session: str = ""
     xdg_config_dirs: str = ""
     xdg_data_dirs: str = ""
 
@@ -64,6 +65,7 @@ class Settings:
                 steam_run=data["steamRun"],
                 xwayland_satellite=data["xwaylandSatellite"],
                 fresh_proc=data["freshProc"] is True,
+                dbus_run_session=data.get("dbusRunSession", ""),
                 xdg_config_dirs=data.get("xdgConfigDirs", ""),
                 xdg_data_dirs=data.get("xdgDataDirs", ""),
             )
@@ -430,6 +432,8 @@ def _run(name: str, arguments: list[str], locations: Locations) -> int:
     command = _command(name, sandbox, arguments, locations)
     if sandbox.fhs:
         command = [settings.steam_run, *command]
+    if sandbox.display != "none" and settings.dbus_run_session:
+        command = [settings.dbus_run_session, "--", *command]
     bwrap = _bwrap_arguments(name, sandbox, settings, locations, home)
     launch = [_BWRAP]
     if sandbox.network not in _NETWORKS:

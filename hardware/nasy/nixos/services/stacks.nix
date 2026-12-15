@@ -12,8 +12,8 @@ let
   src = "${sharesdir}/Stacks/stacks/Nasy/";
   dest = "/etc/containers/systemd/stacks";
   env = {
-    CONFIGDIR = lib.removeSuffix "/" configdir;
-    SHARESDIR = lib.removeSuffix "/" sharesdir;
+    CONFIGDIR = configdir;
+    SHARESDIR = sharesdir;
     MAINADDR = mainaddr;
     PUID = toString genericServiceUser.uid;
     PGID = toString genericServiceUser.gid;

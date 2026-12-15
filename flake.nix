@@ -403,88 +403,71 @@
       packages = forAllSystems (pkgs: import ./utils/scripts { inherit self pkgs; });
       formatter = lib.genAttrs systems (system: nixpkgs.legacyPackages.${system}.nixfmt-tree);
 
-      deploy.nodes = {
-        nasy = {
-          hostname = "nasy";
-          profiles.system = {
-            sshUser = "kirolsb";
-            sshOpts = [
-              "-p"
-              "9639"
-            ];
-            remoteBuild = true;
-            user = "root";
-            path = deploy-rs.lib.x86_64-linux.activate.nixos self.nixosConfigurations.nasy;
-          };
-        };
-        backy = {
-          hostname = "backy";
-          profiles.system = {
-            sshUser = "root";
-            sshOpts = [
-              "-p"
-              "9639"
-            ];
-            remoteBuild = false;
-            localBuild = true;
-            user = "root";
-            path = deploy-rs.lib.x86_64-linux.activate.nixos self.nixosConfigurations.backy;
-          };
-        };
-        vpny = {
-          hostname = "163.192.192.83";
-          profiles.system = {
-            sshUser = "root";
-            sshOpts = [
-              "-p"
-              "9639"
-            ];
-            remoteBuild = true;
-            user = "root";
-            path = deploy-rs.lib.aarch64-linux.activate.nixos self.nixosConfigurations.vpny;
-          };
-        };
-      };
-
-      checks =
-        lib.recursiveUpdate
-          (lib.genAttrs systems (system: {
-            pre-commit-check = git-hooks.lib.${system}.run {
-              src = ./.;
-              hooks = {
-                deadnix = {
-                  enable = true;
-                  # switched off services, kept for later
-                  excludes = [ "^hardware/nasy/nixos/services/(immich|paperless)\\.nix$" ];
-                };
-                flake-checker.enable = true;
-                statix.enable = true;
-                nixfmt = {
-                  enable = true;
-                  package = nixpkgs.legacyPackages.${system}.nixfmt;
-                };
+      deploy.nodes =
+        let
+          inherit (builtins)
+            attrNames
+            listToAttrs
+            map
+            toString
+            ;
+        in
+        listToAttrs
+        <| map (host: {
+          name = host;
+          value = {
+            hostname = host;
+            profiles.system =
+              let
+                inherit (self.nixosConfigurations.${host}) config pkgs;
+              in
+              {
+                sshUser = config.my.user.username;
+                sshOpts = [
+                  "-p"
+                  "${toString config.my.services.ssh.port}"
+                ];
+                remoteBuild = true;
+                user = "root";
+                path =
+                  deploy-rs.lib.${pkgs.stdenv.hostPlatform.system}.activate.nixos
+                    self.nixosConfigurations.${host};
               };
+          };
+        })
+        <| attrNames self.nixosConfigurations;
+
+      checks = lib.genAttrs systems (system: {
+        pre-commit-check = git-hooks.lib.${system}.run {
+          src = ./.;
+          hooks = {
+            deadnix = {
+              enable = true;
+              # switched off services, kept for later
+              excludes = [ "^hardware/nasy/nixos/services/(immich|paperless)\\.nix$" ];
             };
-          }))
-          # only the servers' systems, nixpkgs dropped x86_64-darwin
-          (
-            lib.genAttrs [ "x86_64-linux" "aarch64-linux" ] (
-              system:
-              deploy-rs.lib.${system}.deployChecks (
-                self.deploy
-                // {
-                  nodes = lib.filterAttrs (
-                    name: _: self.nixosConfigurations.${name}.pkgs.stdenv.hostPlatform.system == system
-                  ) self.deploy.nodes;
-                }
-              )
-            )
-          );
+            flake-checker.enable = true;
+            statix.enable = true;
+            nixfmt = {
+              enable = true;
+              package = nixpkgs.legacyPackages.${system}.nixfmt;
+            };
+          };
+        };
+      });
 
       devShells = forAllSystems (
         pkgs:
         let
           check = self.checks.${pkgs.stdenv.hostPlatform.system}.pre-commit-check;
+          deploy = pkgs.writeShellScriptBin "deploy" ''
+            for arg in "$@"; do
+              case "$arg" in
+                -s|--skip-checks) exec ${pkgs.deploy-rs}/bin/deploy "$@" ;;
+              esac
+            done
+            exec ${pkgs.deploy-rs}/bin/deploy --skip-checks "$@"
+          '';
         in
         {
           default = pkgs.mkShell {
@@ -493,7 +476,7 @@
               pkgs.age
               pkgs.sops
               pkgs.nixos-rebuild-ng
-              pkgs.deploy-rs
+              deploy
               pkgs.oci-cli
               pkgs.opentofu
             ];

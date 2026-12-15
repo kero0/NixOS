@@ -456,11 +456,11 @@
         "nixpkgs": "nixpkgs_3"
       },
       "locked": {
-        "lastModified": 1797276387,
-        "narHash": "sha256-O9Eo77owTXo+fhSFBpwunW5pTZjTUzPrRLraKoS192Q=",
+        "lastModified": 1797297766,
+        "narHash": "sha256-i7HB/md1uJ1TylGV8c1It+gfsUSuarTxMabioGPu5SA=",
         "owner": "kero0",
         "repo": "oracle",
-        "rev": "dd260c6d1ea03e3b25bfaeddc045b3784653aef6",
+        "rev": "e5ca5b12ae786ae2a7aa643bfa9de0573956a259",
         "type": "github"
       },
       "original": {

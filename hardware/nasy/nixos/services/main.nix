@@ -9,8 +9,8 @@
 {
   _module.args = rec {
     mainaddr = "whvdjsi.duckdns.org";
-    configdir = "/storage/configs/";
-    sharesdir = "/storage/Shares/";
+    configdir = "/storage/configs";
+    sharesdir = "/storage/Shares";
     mkTraefikLabels =
       {
         subdomain,

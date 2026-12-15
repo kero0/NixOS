@@ -2,7 +2,6 @@
 
 import argparse
 import os
-from pathlib import Path
 import re
 import shutil
 import struct
@@ -11,6 +10,7 @@ import sys
 import tempfile
 import time
 import zlib
+from pathlib import Path
 
 DEFAULT_DROPBOX = Path.home() / "Games" / "Dropbox"
 DEFAULT_STEAM_ROOT = Path.home() / ".local" / "share" / "Steam"
@@ -84,7 +84,9 @@ def parse_binary_vdf(data: bytes) -> dict:
                 pos += 4
                 result[key] = val
             else:
-                raise ValueError(f"Unsupported binary VDF tag 0x{tag:02x} at offset {pos - 1}")
+                raise ValueError(
+                    f"Unsupported binary VDF tag 0x{tag:02x} at offset {pos - 1}"
+                )
         return result
 
     return read_map()
@@ -110,7 +112,9 @@ def dump_binary_vdf(obj: dict) -> bytes:
                 out.extend(key_bytes)
                 out.extend(struct.pack("<I", value & 0xFFFFFFFF))
             else:
-                raise TypeError(f"Unsupported binary VDF value type for {key!r}: {type(value)}")
+                raise TypeError(
+                    f"Unsupported binary VDF value type for {key!r}: {type(value)}"
+                )
         out.append(0x08)
 
     write_map(obj)
@@ -119,7 +123,9 @@ def dump_binary_vdf(obj: dict) -> bytes:
 
 def compute_shortcut_appid(exe_quoted: str, app_name: str) -> int:
     """Compute Steam's deterministic non-Steam shortcut appid (unsigned 32-bit)."""
-    return (zlib.crc32((exe_quoted + app_name).encode("utf-8")) | 0x80000000) & 0xFFFFFFFF
+    return (
+        zlib.crc32((exe_quoted + app_name).encode("utf-8")) | 0x80000000
+    ) & 0xFFFFFFFF
 
 
 def normalize_name(text: str) -> str:
@@ -209,7 +215,9 @@ def find_game_exe(folder: Path) -> Path | None:
     return candidates[0][3]
 
 
-def discover_games(dropbox: Path, ignore_stability: bool = False) -> tuple[dict[str, dict], bool]:
+def discover_games(
+    dropbox: Path, ignore_stability: bool = False
+) -> tuple[dict[str, dict], bool]:
     """Return (games_by_exe_quoted, has_pending_transfers)."""
     games: dict[str, dict] = {}
     pending = False
@@ -267,7 +275,8 @@ def find_userdata_dirs(steam_root: Path) -> list[Path]:
     if not userdata.is_dir():
         return []
     return sorted(
-        p for p in userdata.iterdir()
+        p
+        for p in userdata.iterdir()
         if p.is_dir() and p.name.isdigit() and p.name != "0"
     )
 
@@ -280,7 +289,9 @@ def build_updated_shortcuts(
     preserved: list[dict] = []
     existing_managed: dict[str, dict] = {}
 
-    for idx in sorted(existing_shortcuts.keys(), key=lambda k: int(k) if k.isdigit() else k):
+    for idx in sorted(
+        existing_shortcuts.keys(), key=lambda k: int(k) if k.isdigit() else k
+    ):
         item = existing_shortcuts[idx]
         if not isinstance(item, dict):
             continue
@@ -313,7 +324,9 @@ def build_updated_shortcuts(
     return reindexed, added, removed
 
 
-def update_compat_tool_mapping(config_vdf: Path, app_proton_map: dict[int, str], dry_run: bool) -> bool:
+def update_compat_tool_mapping(
+    config_vdf: Path, app_proton_map: dict[int, str], dry_run: bool
+) -> bool:
     """Ensure each shortcut appid has a CompatToolMapping entry in Steam's config.vdf."""
     if not config_vdf.is_file() or not app_proton_map:
         return False
@@ -387,7 +400,13 @@ def steam_is_running() -> bool:
 
 def game_is_running() -> bool:
     return process_running(
-        ["pgrep", "-u", str(os.getuid()), "-f", "reaper SteamLaunch|wine64-preloader|proton"]
+        [
+            "pgrep",
+            "-u",
+            str(os.getuid()),
+            "-f",
+            "reaper SteamLaunch|wine64-preloader|proton",
+        ]
     )
 
 
@@ -436,7 +455,9 @@ def main() -> int:
     parser.add_argument("--steam-root", type=Path, default=DEFAULT_STEAM_ROOT)
     parser.add_argument("--dry-run", action="store_true")
     parser.add_argument("--no-restart", action="store_true")
-    parser.add_argument("--force", action="store_true", help="Ignore transfer stability window")
+    parser.add_argument(
+        "--force", action="store_true", help="Ignore transfer stability window"
+    )
     args = parser.parse_args()
 
     dropbox = args.dropbox.resolve()
@@ -444,12 +465,17 @@ def main() -> int:
 
     userdata_dirs = find_userdata_dirs(steam_root)
     if not userdata_dirs:
-        print(f"No Steam userdata directories found under {steam_root}; skipping.", file=sys.stderr)
+        print(
+            f"No Steam userdata directories found under {steam_root}; skipping.",
+            file=sys.stderr,
+        )
         return 0
 
     discovered, pending = discover_games(dropbox, ignore_stability=args.force)
     if pending:
-        print("One or more game folders are still being copied; they will be picked up on the next run.")
+        print(
+            "One or more game folders are still being copied; they will be picked up on the next run."
+        )
 
     plan: list[tuple[Path, dict, list[str], list[str]]] = []
     any_changes = False
@@ -465,7 +491,9 @@ def main() -> int:
             any_changes = True
         plan.append((vdf_path, {"shortcuts": updated}, added, removed))
 
-    app_proton_map = {spec["appid"]: spec["_proton_tool"] for spec in discovered.values()}
+    app_proton_map = {
+        spec["appid"]: spec["_proton_tool"] for spec in discovered.values()
+    }
     config_vdf = steam_root / "config" / "config.vdf"
     compat_needed = update_compat_tool_mapping(config_vdf, app_proton_map, dry_run=True)
 
@@ -477,18 +505,25 @@ def main() -> int:
     all_removed = sorted({name for _, _, _, removed in plan for name in removed})
 
     if args.dry_run:
-        print(f"[dry-run] Would add: {all_added}, remove: {all_removed}, update compat: {compat_needed}")
+        print(
+            f"[dry-run] Would add: {all_added}, remove: {all_removed}, update compat: {compat_needed}"
+        )
         return 0
 
     restarted_steam = False
     if steam_is_running():
         if game_is_running():
-            print("A game is currently running; deferring Steam shortcut sync until idle.")
+            print(
+                "A game is currently running; deferring Steam shortcut sync until idle."
+            )
             return 0
         if not args.no_restart:
             restarted_steam = stop_steam_for_sync()
             if steam_is_running():
-                print("Steam did not exit cleanly in time; aborting sync to avoid corruption.", file=sys.stderr)
+                print(
+                    "Steam did not exit cleanly in time; aborting sync to avoid corruption.",
+                    file=sys.stderr,
+                )
                 return 1
 
     try:

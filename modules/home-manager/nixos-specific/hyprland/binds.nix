@@ -84,8 +84,8 @@ in
             "${mod}         + f" = ''hl.dsp.window.fullscreen({mode = "fullscreen", action = "toggle"})'';
             "${mod} + SHIFT + N" = exec "swaync-client -t -sw";
             "${mod} + SHIFT + Return" = exec "${fileManager}";
-            "${mod} +       + Return" = exec "${terminal}";
-            "${mod} + CTRL  + Return" = exec "pypr toggle term";
+            "${mod} +       + Return" = exec "pypr toggle term";
+            "${mod} + CTRL  + Return" = exec "${terminal}";
             "${mod}         + s" = exec menu;
             "${mod} + CTRL  + b" = exec "pypr toggle bluetooth";
             "${mod} + CTRL  + v" = exec "pypr toggle volume";

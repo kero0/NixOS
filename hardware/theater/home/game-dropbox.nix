@@ -1,6 +1,7 @@
 {
   pkgs,
   config,
+  osConfig,
   ...
 }:
 let
@@ -26,6 +27,7 @@ in
               pkgs.procps
               pkgs.systemd
               pkgs.libnotify
+              osConfig.programs.steam.package
             ]
           }"
         ];

@@ -181,6 +181,19 @@ let
         </actions>
         EOF
 
+        mkdir -p $out/etc/xdg/xdg-desktop-portal $out/share/dbus-1/services $out/share/xdg-desktop-portal/portals
+        cat > $out/etc/xdg/xdg-desktop-portal/portals.conf <<EOF
+        [preferred]
+        default=gtk
+        EOF
+        for service in \
+          ${pkgs.xdg-desktop-portal}/share/dbus-1/services/org.freedesktop.portal.Desktop.service \
+          ${pkgs.xdg-desktop-portal-gtk}/share/dbus-1/services/org.freedesktop.impl.portal.desktop.gtk.service; do
+          sed '/^SystemdService=/d' "$service" > "$out/share/dbus-1/services/$(basename "$service")"
+        done
+        ln -s ${pkgs.xdg-desktop-portal-gtk}/share/xdg-desktop-portal/portals/gtk.portal \
+          $out/share/xdg-desktop-portal/portals/gtk.portal
+
         update-desktop-database $out/share/applications
       '';
 
@@ -189,14 +202,21 @@ let
       vpnRun = lib.getExe' config.my.vpn.package "vpn-run";
       steamRun = lib.getExe pkgs.steam-run;
       xwaylandSatellite = lib.getExe pkgs.xwayland-satellite;
+      dbusRunSession = lib.getExe' pkgs.dbus "dbus-run-session";
       freshProc = true;
       xdgConfigDirs = "${sandboxXdg}/etc/xdg";
-      xdgDataDirs = lib.makeSearchPath "share" [
-        sandboxXdg
-        pkgs.shared-mime-info
-        pkgs.adwaita-icon-theme
-        pkgs.hicolor-icon-theme
-      ];
+      xdgDataDirs = lib.concatStringsSep ":" (
+        [
+          "${pkgs.gsettings-desktop-schemas}/share/gsettings-schemas/${pkgs.gsettings-desktop-schemas.name}"
+          "${pkgs.gtk3}/share/gsettings-schemas/${pkgs.gtk3.name}"
+        ]
+        ++ map (p: "${p}/share") [
+          sandboxXdg
+          pkgs.shared-mime-info
+          pkgs.adwaita-icon-theme
+          pkgs.hicolor-icon-theme
+        ]
+      );
     }
   );
 

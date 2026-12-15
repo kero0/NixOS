@@ -8,7 +8,7 @@ let
   cfg = config.my.laptop;
 in
 {
-  options.my.laptop.enable = lib.mkEnableOption "TLP/thermald power management, hybrid-sleep on lid close, PipeWire and network scanners";
+  options.my.laptop.enable = lib.mkEnableOption "TLP/thermald power management, suspend on lid close, PipeWire and network scanners";
 
   config = lib.mkIf cfg.enable {
     # TLP owns the power tunables; powertop --auto-tune at boot would overwrite them
@@ -19,8 +19,8 @@ in
 
     services = {
       logind.settings.Login = {
-        HandleLidSwitch = "sleep";
-        HandleLidSwitchExternalPower = "sleep";
+        HandleLidSwitch = "suspend";
+        HandleLidSwitchExternalPower = "suspend";
       };
 
       pipewire = {

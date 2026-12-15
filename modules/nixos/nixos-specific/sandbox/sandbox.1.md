@@ -30,8 +30,10 @@ home.
 
 It also gets its own process, IPC and hostname namespaces, a minimal /dev, a
 fresh /tmp and /run, and an environment with only HOME, USER, PATH, LANG, TERM
-and the display's variables. There's no D-Bus, so it can't ask the desktop
-for anything. It dies with **sandbox-**_name_. It can't push input into the
+and the display's variables. There's no access to the host's D-Bus, so it
+can't ask the desktop for anything; graphical sandboxes get a private,
+sandbox-local D-Bus session providing only `xdg-desktop-portal-gtk` (for
+file pickers scoped to the sandbox). It dies with **sandbox-**_name_. It can't push input into the
 terminal that started it, and when its output goes to a terminal, escape
 sequences are shown (as ^[) rather than obeyed, so it can't set the
 clipboard or get replies typed into the shell. For the same reason a terminal
