@@ -23,8 +23,17 @@ in
         Port = httpPort;
         IpAddresses = "127.0.0.1";
         TokenKey = "@token_key@";
+        OpenIdConnectSettings = {
+          Authority = "https://pocket-id.${mainaddr}";
+          ClientId = "@oidc_client_id@";
+          Secret = "@oidc_client_secret@";
+        };
       };
-      credentials.token_key = tokenKeyFile;
+      credentials = {
+        token_key = tokenKeyFile;
+        oidc_client_id = config.sops.secrets.kavita-oidc-client-id.path;
+        oidc_client_secret = config.sops.secrets.kavita-oidc-client-secret.path;
+      };
     };
 
     samba.settings.Books = {

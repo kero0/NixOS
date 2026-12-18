@@ -19,6 +19,7 @@ in
       enable = true;
       enableDefaultConfig = false;
       settings = rec {
+        # servers
         "*github*" = {
           ControlPersist = "no";
           ControlMaster = "no";
@@ -86,6 +87,12 @@ in
           hostname = "theater.localdomain";
           user = "kirolsb";
         };
+        vpny = {
+          port = 9639;
+          hostname = "163.192.192.83";
+          user = "root";
+        };
+        # personal devices
         macbook = {
           port = 22;
           hostname = "mac.localdomain";

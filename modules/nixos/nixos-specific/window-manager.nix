@@ -1,6 +1,7 @@
 {
   config,
   lib,
+  pkgs,
   ...
 }:
 let
@@ -22,6 +23,10 @@ in
 
       sandbox = {
         enable = true;
+        packages.main = with pkgs; [
+          python3
+          nodejs
+        ];
         fileManagers = [
           "games"
           "games-offline"

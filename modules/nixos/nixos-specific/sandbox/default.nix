@@ -197,13 +197,24 @@ let
         update-desktop-database $out/share/applications
       '';
 
+  sandboxPackageEnvs = lib.mapAttrs (
+    name: packages:
+    pkgs.buildEnv {
+      name = "sandbox-packages-${name}";
+      paths = packages;
+    }
+  ) cfg.packages;
+
   settings = pkgs.writeText "sandbox-settings.json" (
     builtins.toJSON {
       vpnRun = lib.getExe' config.my.vpn.package "vpn-run";
       steamRun = lib.getExe pkgs.steam-run;
       xwaylandSatellite = lib.getExe pkgs.xwayland-satellite;
       dbusRunSession = lib.getExe' pkgs.dbus "dbus-run-session";
+      nix = lib.getExe config.nix.package;
       freshProc = true;
+      gpuLibraryPath = lib.makeLibraryPath [ pkgs.libGL ];
+      packages = lib.mapAttrs (_: toString) sandboxPackageEnvs;
       xdgConfigDirs = "${sandboxXdg}/etc/xdg";
       xdgDataDirs = lib.concatStringsSep ":" (
         [
@@ -248,6 +259,11 @@ in
       sandbox, for programs that only see their own home (things like itch.io
       games). Sandboxes are made with sandbox create, see sandbox(1)
     '';
+    packages = lib.mkOption {
+      type = lib.types.attrsOf (lib.types.listOf lib.types.package);
+      default = { };
+      description = "Extra Nix packages exposed on PATH and XDG_DATA_DIRS inside each named sandbox.";
+    };
     fileManagerPackage = lib.mkOption {
       type = lib.types.package;
       default = sandboxFileManager;
@@ -257,6 +273,7 @@ in
   };
 
   config = lib.mkIf cfg.enable {
+    programs.nix-ld.libraries = [ pkgs.libGL ];
     environment = {
       systemPackages = [
         sandbox

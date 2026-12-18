@@ -3,6 +3,7 @@
   pkgs,
   configdir,
   sharesdir,
+  mainaddr,
   mkTraefikLabels,
   genericServiceUser,
   ...
@@ -12,8 +13,28 @@ let
   dataDir = "${configdir}/storyteller";
   booksDir = "${sharesdir}/Books";
   secretKeyFile = "${dataDir}/secret_key";
+  storytellerConfig = pkgs.writeText "storyteller.json" (
+    builtins.toJSON {
+      webUrl = "https://${subdomain}.${mainaddr}";
+      authProviders = [
+        {
+          kind = "custom";
+          name = "Pocket ID";
+          type = "oidc";
+          issuer = "https://pocket-id.${mainaddr}";
+          clientId_file = "/run/secrets/oidc_client_id";
+          clientSecret_file = "/run/secrets/oidc_client_secret";
+        }
+      ];
+    }
+  );
 in
 {
+  sops.secrets = {
+    storyteller-oidc-client-id.owner = genericServiceUser.name;
+    storyteller-oidc-client-secret.owner = genericServiceUser.name;
+  };
+
   system.activationScripts.storyteller-secret-key = {
     deps = [ "users" ];
     text = ''
@@ -42,6 +63,8 @@ in
     containerConfig = {
       image = "registry.gitlab.com/storyteller-platform/storyteller:latest-cuda-12.9.0";
       environments = {
+        AUTH_URL = "https://${subdomain}.${mainaddr}/api/v2/auth";
+        STORYTELLER_CONFIG = "/config/storyteller.json";
         STORYTELLER_SECRET_KEY_FILE = "/run/secrets/secret_key";
         NVIDIA_VISIBLE_DEVICES = "all";
         PUID = toString genericServiceUser.uid;
@@ -51,7 +74,10 @@ in
       volumes = [
         "${dataDir}:/data:rw"
         "${booksDir}:/library:rw"
+        "${storytellerConfig}:/config/storyteller.json:ro"
         "${secretKeyFile}:/run/secrets/secret_key:ro"
+        "${config.sops.secrets.storyteller-oidc-client-id.path}:/run/secrets/oidc_client_id:ro"
+        "${config.sops.secrets.storyteller-oidc-client-secret.path}:/run/secrets/oidc_client_secret:ro"
       ];
       devices = [
         "nvidia.com/gpu=all"

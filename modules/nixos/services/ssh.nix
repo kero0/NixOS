@@ -15,6 +15,10 @@ in
       type = types.port;
       default = if pkgs.stdenv.hostPlatform.isDarwin then 22 else 9639;
     };
+    user = mkOption {
+      type = types.str;
+      default = config.my.user.username;
+    };
   };
   config = lib.mkIf cfg.enable {
     services = {

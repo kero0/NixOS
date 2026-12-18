@@ -422,7 +422,7 @@
                 inherit (self.nixosConfigurations.${host}) config pkgs;
               in
               {
-                sshUser = config.my.user.username;
+                sshUser = config.my.services.ssh.user;
                 sshOpts = [
                   "-p"
                   "${toString config.my.services.ssh.port}"

@@ -10,6 +10,13 @@ in
     trusted-public-keys = [ "cache.nixos-cuda.org:74DUi4Ye579gUqzH4ziL9IyiJBlDpMRn9MBN8oNan9M=" ];
   };
 
+  my.vpn.enable = true;
+
+  systemd.services.oracle-remote-chat.serviceConfig.InaccessiblePaths = [
+    "-/run/nscd"
+    "-/run/systemd/resolve"
+  ];
+
   services.oracle = {
     enable = true;
     user = config.my.user.username;
@@ -58,6 +65,14 @@ in
       homeserverAddress = "10.5.10.147";
       allowedUsers = [ "@kirols:whvdjsi.duckdns.org" ];
       reflectModel = "qwen3.5-4b";
+    };
+
+    remoteChat = {
+      enable = true;
+      package = pkgs.github-copilot-cli;
+      homeserver = "https://matrix.whvdjsi.duckdns.org";
+      allowedUsers = [ "@kirols:whvdjsi.duckdns.org" ];
+      vpnNamespace = "copilot";
     };
   };
 }

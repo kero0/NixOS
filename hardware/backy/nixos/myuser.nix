@@ -1,6 +1,9 @@
 {
-  my.server = {
-    enable = true;
-    hardening.enable = false;
+  my = {
+    server = {
+      enable = true;
+      hardening.enable = true;
+    };
+    services.ssh.user = "root";
   };
 }

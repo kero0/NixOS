@@ -1,5 +1,7 @@
 { lib, ... }:
 {
+  boot.kernelParams = [ "mem_sleep_default=s2idle" ];
+
   services = {
     throttled.enable = false;
     # thermald refuses to run when thinkpad_acpi dytc_lapmode is present.

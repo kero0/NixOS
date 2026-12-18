@@ -67,6 +67,22 @@ pipe (**cat |** **sandbox-**_name_ ...).
 **list**
 :   The sandboxes and what they get.
 
+**add** *name* *pkg*...
+:   Install Nix packages into a host-managed profile for *name*
+    (`~/.local/state/sandboxes/`*name*`/profile`), prepending its `bin` to
+    **PATH** and `share` to **XDG_DATA_DIRS** inside the sandbox (read-only;
+    works even with `--network none`). Bare names expand to `nixpkgs#`*pkg*;
+    flake refs (e.g. `nixpkgs#ffmpeg`, `github:owner/repo#pkg`) are passed
+    through. You can also declare packages in Nix via
+    **my.sandbox.packages.**_name_.
+
+**remove** *name* *pkg*...
+:   Remove packages from *name*'s sandbox profile.
+
+**packages** *name*
+:   List Nix packages installed in *name*'s sandbox profile (and any declared
+    in **my.sandbox.packages.**_name_).
+
 # OPTIONS
 
 For **create** and **edit**:

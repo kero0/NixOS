@@ -14,7 +14,7 @@ import subprocess
 import sys
 import time
 from collections.abc import Sequence
-from dataclasses import dataclass, fields
+from dataclasses import dataclass, field as dataclass_field, fields
 from pathlib import Path
 from types import FrameType
 from typing import Any, NoReturn
@@ -53,6 +53,9 @@ class Settings:
     xwayland_satellite: str
     fresh_proc: bool
     dbus_run_session: str = ""
+    nix: str = "nix"
+    gpu_library_path: str = ""
+    packages: dict[str, str] = dataclass_field(default_factory=dict)
     xdg_config_dirs: str = ""
     xdg_data_dirs: str = ""
 
@@ -66,6 +69,9 @@ class Settings:
                 xwayland_satellite=data["xwaylandSatellite"],
                 fresh_proc=data["freshProc"] is True,
                 dbus_run_session=data.get("dbusRunSession", ""),
+                nix=data.get("nix", "nix"),
+                gpu_library_path=data.get("gpuLibraryPath", ""),
+                packages=dict(data.get("packages", {})),
                 xdg_config_dirs=data.get("xdgConfigDirs", ""),
                 xdg_data_dirs=data.get("xdgDataDirs", ""),
             )
@@ -101,6 +107,7 @@ class Sandbox:
 class Locations:
     home: str
     config: Path
+    state: Path
     launchers: Path
     applications: Path
 
@@ -111,15 +118,20 @@ class Locations:
             raise SandboxError("HOME isn't set")
         config = os.environ.get("XDG_CONFIG_HOME") or f"{home}/.config"
         data = os.environ.get("XDG_DATA_HOME") or f"{home}/.local/share"
+        state = os.environ.get("XDG_STATE_HOME") or f"{home}/.local/state"
         return cls(
             home=home,
             config=Path(config) / "sandboxes",
+            state=Path(state) / "sandboxes",
             launchers=Path(home) / ".local" / "bin",
             applications=Path(data) / "applications",
         )
 
     def json(self, name: str) -> Path:
         return self.config / f"{name}.json"
+
+    def profile(self, name: str) -> Path:
+        return self.state / name / "profile"
 
     def launcher(self, name: str) -> Path:
         return self.launchers / f"sandbox-{name}"
@@ -203,7 +215,7 @@ def _overlaps(path: str, directory: str) -> bool:
 def _check_binds(locations: Locations, sandbox: Sandbox) -> None:
     protected = [
         os.path.realpath(path)
-        for path in (locations.config, locations.launchers, locations.applications)
+        for path in (locations.config, locations.state, locations.launchers, locations.applications)
     ]
     for path in [*sandbox.binds, *sandbox.ro_binds, sandbox.home]:
         real = os.path.realpath(locations.expand(path))
@@ -269,11 +281,32 @@ def _input_devices() -> list[str]:
     return devices
 
 
+def _package_roots(name: str, settings: Settings, locations: Locations) -> list[str]:
+    roots: list[str] = []
+    profile = locations.profile(name)
+    if profile.exists():
+        roots.append(os.path.realpath(profile))
+    declarative = settings.packages.get(name)
+    if declarative and os.path.isdir(declarative):
+        roots.append(declarative)
+    return roots
+
+
+def _prepend_env(existing: str, prefixes: list[str]) -> str:
+    parts = [p for p in prefixes if os.path.isdir(p)]
+    if existing:
+        parts.append(existing)
+    return ":".join(parts)
+
+
 def _bwrap_arguments(
     name: str, sandbox: Sandbox, settings: Settings, locations: Locations, home: str
 ) -> list[str]:
     runtime = os.environ.get("XDG_RUNTIME_DIR") or f"/run/user/{os.getuid()}"
     user = os.environ.get("USER") or pwd.getpwuid(os.getuid()).pw_name
+    roots = _package_roots(name, settings, locations)
+    path_env = _prepend_env(os.environ.get("PATH", ""), [f"{r}/bin" for r in roots])
+    xdg_data_dirs = _prepend_env(settings.xdg_data_dirs, [f"{r}/share" for r in roots])
     arguments = [
         "--die-with-parent",
         "--new-session",
@@ -298,17 +331,24 @@ def _bwrap_arguments(
         "--clearenv",
         "--setenv", "HOME", locations.home,
         "--setenv", "USER", user,
-        "--setenv", "PATH", os.environ.get("PATH", ""),
+        "--setenv", "PATH", path_env,
         "--setenv", "XDG_RUNTIME_DIR", runtime,
         "--setenv", "LANG", os.environ.get("LANG") or "C.UTF-8",
         "--setenv", "TERM", os.environ.get("TERM") or "dumb",
     ]  # fmt: skip
     if settings.xdg_config_dirs:
         arguments += ["--setenv", "XDG_CONFIG_DIRS", settings.xdg_config_dirs]
-    if settings.xdg_data_dirs:
-        arguments += ["--setenv", "XDG_DATA_DIRS", settings.xdg_data_dirs]
+    if xdg_data_dirs:
+        arguments += ["--setenv", "XDG_DATA_DIRS", xdg_data_dirs]
     if sandbox.network == "none":
         arguments.append("--unshare-net")
+    profile = locations.profile(name)
+    if profile.exists():
+        real_profile = os.path.realpath(profile)
+        arguments += ["--ro-bind", real_profile, f"{locations.home}/.nix-profile"]
+    declarative = settings.packages.get(name)
+    if declarative and os.path.isdir(declarative):
+        arguments += ["--ro-bind", declarative, f"{locations.home}/.local/state/nix/profile"]
     for path in _HIDDEN:
         if os.path.isdir(path):
             arguments += ["--tmpfs", path]
@@ -328,6 +368,8 @@ def _bwrap_arguments(
             "--ro-bind-try", "/run/opengl-driver-32", "/run/opengl-driver-32",
             "--ro-bind-try", "/sys", "/sys",
         ]  # fmt: skip
+        if settings.gpu_library_path:
+            arguments += ["--setenv", "LD_LIBRARY_PATH", settings.gpu_library_path]
         for device in sorted(glob.glob("/dev/nvidia*")):
             arguments += ["--dev-bind", device, device]
     if sandbox.audio:
@@ -656,6 +698,9 @@ def _delete(arguments: argparse.Namespace, locations: Locations) -> int:
     sandbox = _load(locations, name)
     for path in (locations.json(name), locations.launcher(name), locations.desktop(name)):
         path.unlink(missing_ok=True)
+    state_dir = locations.state / name
+    if state_dir.exists():
+        shutil.rmtree(state_dir)
     logger.info("deleted %s", name)
     home = locations.expand(sandbox.home)
     if not os.path.isdir(home):
@@ -711,6 +756,60 @@ def _settings_flags(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--yes", action="store_true", help="ask nothing, keep the rest")
 
 
+def _installable(spec: str) -> str:
+    if "#" in spec or spec.startswith(("/", ".")):
+        return spec
+    return f"nixpkgs#{spec}"
+
+
+def _nix_profile(settings: Settings, profile: Path, action: str, args: Sequence[str]) -> int:
+    result = subprocess.run(
+        [
+            settings.nix,
+            "--extra-experimental-features",
+            "nix-command flakes",
+            "profile",
+            action,
+            "--profile",
+            str(profile),
+            *args,
+        ]
+    )
+    return result.returncode
+
+
+def _add(arguments: argparse.Namespace, locations: Locations) -> int:
+    _load(locations, arguments.name)
+    settings = Settings.load(_SETTINGS)
+    profile = locations.profile(arguments.name)
+    profile.parent.mkdir(parents=True, exist_ok=True)
+    installables = [_installable(pkg) for pkg in arguments.packages]
+    return _nix_profile(settings, profile, "add", installables)
+
+
+def _remove(arguments: argparse.Namespace, locations: Locations) -> int:
+    _load(locations, arguments.name)
+    settings = Settings.load(_SETTINGS)
+    profile = locations.profile(arguments.name)
+    if not profile.exists():
+        raise SandboxError(f"{arguments.name} has no added packages")
+    return _nix_profile(settings, profile, "remove", arguments.packages)
+
+
+def _packages(arguments: argparse.Namespace, locations: Locations) -> int:
+    _load(locations, arguments.name)
+    settings = Settings.load(_SETTINGS)
+    declarative = settings.packages.get(arguments.name)
+    if declarative and os.path.isdir(declarative):
+        print(f"Declarative (my.sandbox.packages.{arguments.name}): {declarative}")
+    profile = locations.profile(arguments.name)
+    if not profile.exists():
+        if not declarative:
+            print(f"{arguments.name}: no packages installed")
+        return 0
+    return _nix_profile(settings, profile, "list", [])
+
+
 def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="sandbox", description="Run a program that only sees its own home (sandbox(1))."
@@ -726,6 +825,14 @@ def _parser() -> argparse.ArgumentParser:
     delete.add_argument("name")
     delete.add_argument("--yes", action="store_true", help="remove its home too")
     delete.add_argument("--keep-home", action="store_true")
+    add = commands.add_parser("add", help="install Nix packages into a sandbox")
+    add.add_argument("name")
+    add.add_argument("packages", nargs="+", metavar="PKG", help="package name (nixpkgs#PKG) or flake ref")
+    remove = commands.add_parser("remove", help="remove Nix packages from a sandbox")
+    remove.add_argument("name")
+    remove.add_argument("packages", nargs="+", metavar="PKG", help="package name or profile index")
+    packages = commands.add_parser("packages", help="list Nix packages in a sandbox")
+    packages.add_argument("name")
     return parser
 
 
@@ -747,6 +854,12 @@ def main(argv: Sequence[str] | None = None) -> int:
             return _create(arguments, locations)
         if arguments.subcommand == "edit":
             return _edit(arguments, locations)
+        if arguments.subcommand == "add":
+            return _add(arguments, locations)
+        if arguments.subcommand == "remove":
+            return _remove(arguments, locations)
+        if arguments.subcommand == "packages":
+            return _packages(arguments, locations)
         return _delete(arguments, locations)
     except SandboxError as error:
         logger.error("%s", error)

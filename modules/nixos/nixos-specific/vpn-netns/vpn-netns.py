@@ -291,7 +291,7 @@ def _setup_wireguard(namespace: Namespace) -> None:
 
 
 def _setup_tailscale(namespace: Namespace) -> None:
-    _write_resolv(namespace.name, namespace.dns)
+    _write_resolv(namespace.name, namespace.dns or _DEFAULT_DNS["tailscale"])
     _inside(namespace.name, _NFT, "-f", "-", input=_KILL_SWITCH.encode())
 
 
