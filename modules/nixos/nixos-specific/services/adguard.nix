@@ -71,13 +71,13 @@ in
             }
             {
               enabled = true;
-              domain = "whvdjsi.duckdns.org";
-              answer = "nasy.localdomain";
+              domain = "_acme-challenge.whvdjsi.duckdns.org";
+              answer = "_acme-challenge.whvdjsi.duckdns.org";
             }
             {
               enabled = true;
-              domain = "kirols.duckdns.org";
-              answer = "nasy.localdomain";
+              domain = "_acme-challenge.kirols.duckdns.org";
+              answer = "_acme-challenge.kirols.duckdns.org";
             }
           ];
         };
