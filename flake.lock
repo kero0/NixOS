@@ -190,11 +190,11 @@
         ]
       },
       "locked": {
-        "lastModified": 1797628469,
-        "narHash": "sha256-1tCdVnf7uxmvSwSEfQk73zG2C4OhsOFwRwyzyzcrgaw=",
+        "lastModified": 1797711270,
+        "narHash": "sha256-xD6cdudoaX53yrIYgbgSTBwBDV7WqZiXShNsD+SB84w=",
         "owner": "nix-community",
         "repo": "emacs-overlay",
-        "rev": "8e858e0236010c13f8c285a9fe412f82a0787eb4",
+        "rev": "dbd280c1f639d39238d3c106952f1ba098c0f133",
         "type": "github"
       },
       "original": {
@@ -336,11 +336,11 @@
         "rust-overlay": "rust-overlay"
       },
       "locked": {
-        "lastModified": 1797523204,
-        "narHash": "sha256-ls4RnWw7oTn2z0oJ3wRI6urvjpnQOWNKUKqSLBMk5QY=",
+        "lastModified": 1797672835,
+        "narHash": "sha256-nGiI/QGokwrUMoZEsFmae5J+v967iq7cbYci9o3QKyo=",
         "owner": "nix-community",
         "repo": "lanzaboote",
-        "rev": "a8bb991bf3cdced2be4f7f6e953bd8944f13ff47",
+        "rev": "591c3c2332cc8e3e011c8f3f3993d78a838ce6f7",
         "type": "github"
       },
       "original": {
@@ -391,11 +391,11 @@
         ]
       },
       "locked": {
-        "lastModified": 1797081500,
-        "narHash": "sha256-9IrIkP24q8lL2Qz/8d5hYRzlhDS9XdkPXGpvbwTc368=",
+        "lastModified": 1797605755,
+        "narHash": "sha256-sQsXieff+lcXZtK55+t2BGFEtMIvhCypvmMouakO6WA=",
         "owner": "NixOS",
         "repo": "nixos-hardware",
-        "rev": "30df15cf202a5afb53eb10139ae6b8dc7ab2c920",
+        "rev": "85778ec11ec204d5066509217ac136b1dbb41af3",
         "type": "github"
       },
       "original": {
