@@ -14,7 +14,8 @@ in
 
   systemd.services.oracle-remote-chat.serviceConfig.InaccessiblePaths = [
     "-/run/nscd"
-    "-/run/systemd/resolve"
+    "-/run/systemd/resolve/io.systemd.Resolve"
+    "-/run/systemd/resolve/io.systemd.Resolve.Monitor"
   ];
 
   services.oracle = {
