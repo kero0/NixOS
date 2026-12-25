@@ -30,7 +30,6 @@
     nixos.enable = false;
   };
 
-  # work machines too (github.com/kirolsbakheat.keys)
   users.users.${config.my.user.username} = {
     openssh.authorizedKeys.keyFiles = [ ./work-keys ];
     extraGroups = [ "llama" ];
@@ -43,7 +42,7 @@
 
   environment.systemPackages = with pkgs; [
     git
-    nvtopPackages.nvidia
+    nvtop
     pciutils
     python3Packages.huggingface-hub
   ];
