@@ -24,6 +24,15 @@ in
       default = 3000;
       description = "Port for the AdGuard Home web interface.";
     };
+    nasy-rewrite = mkOption {
+      type = lib.types.bool;
+      default = true;
+      description = "Rewrite *.whvdjsi.duckdns.org and *.kirols.duckdns.org to nasy";
+    };
+    lan-tld = mkOption {
+      type = lib.types.str;
+      default = "localdomain";
+    };
   };
   config = lib.mkIf cfg.enable {
     networking.firewall.allowedTCPPorts = [ 53 ] ++ lib.optional cfg.openPorts cfg.httpPort;
@@ -58,16 +67,16 @@ in
           filtering_enabled = true;
           parental_enabled = false;
           safe_search.enabled = false;
-          rewrites = [
+          rewrites = lib.mkIf cfg.nasy-rewrite [
             {
               enabled = true;
               domain = "*.whvdjsi.duckdns.org";
-              answer = "nasy.localdomain";
+              answer = "nasy.${cfg.lan-tld}";
             }
             {
               enabled = true;
               domain = "*.kirols.duckdns.org";
-              answer = "nasy.localdomain";
+              answer = "nasy.${cfg.lan-tld}";
             }
             {
               enabled = true;
