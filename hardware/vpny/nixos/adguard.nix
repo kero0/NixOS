@@ -13,6 +13,7 @@ in
       upstream_dns = lib.mkForce [
         "103.86.96.100"
         "103.86.99.100"
+        "[/adelie-wrasse.ts.net/]100.100.100.100"
       ];
       bootstrap_dns = lib.mkForce [
         "103.86.96.100"
