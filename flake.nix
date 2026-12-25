@@ -427,6 +427,7 @@
                   "-p"
                   "${toString config.my.services.ssh.port}"
                 ];
+                interactiveSudo = config.security.sudo.wheelNeedsPassword;
                 remoteBuild = true;
                 user = "root";
                 path =

@@ -90,7 +90,7 @@ in
         vpny = {
           port = 9639;
           hostname = "163.192.192.83";
-          user = "root";
+          user = "kirolsb";
         };
         # personal devices
         macbook = {
@@ -107,11 +107,6 @@ in
           port = 9639;
           hostname = "Kirols-xps9575.localdomain";
           user = "kirolsb";
-        };
-        "*" = {
-          controlMaster = "auto";
-          controlPersist = "yes";
-          controlPath = "${config.xdg.dataHome}/ssh-control/%C";
         };
       };
       includes = [
