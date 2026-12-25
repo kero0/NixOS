@@ -72,8 +72,10 @@ in
               "source ${zsh-vi-mode}/share/zsh-vi-mode/zsh-vi-mode.plugin.zsh"
               ''
                 autoload edit-command-line; zle -N edit-command-line
-                bindkey '^e' edit-command-line
                 bindkey -M vicmd '^e' edit-command-line
+                function zvm_after_init() {
+                  bindkey -M viins '^e' end-of-line
+                }
               ''
 
               # change what counts as part of a word
