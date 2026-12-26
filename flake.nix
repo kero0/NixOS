@@ -119,7 +119,7 @@
     }:
     let
       inherit (nixpkgs) lib;
-      stateVersion = "22.05";
+      stateVersion = "27.05";
       public-keys = import ./secrets/keys.nix;
       umport = import ./utils/umport.nix nixpkgs;
 
@@ -240,7 +240,7 @@
         ++ lib.optional isLinux { system.stateVersion = stateVersion; }
         ++ lib.optional isDarwin {
           programs.bash.enable = true;
-          system.stateVersion = 4;
+          system.stateVersion = 7;
         }
         ++ lib.optionals isLinux [
           inputs.catppuccin.nixosModules.catppuccin

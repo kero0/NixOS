@@ -9,7 +9,7 @@ in
       normal =
         let
           returnToLocked = {
-            "\\\\" = [ { NewPane._args = [ "Right" ]; } ];
+            "\\" = [ { NewPane._args = [ "Right" ]; } ];
             "-" = [ { NewPane._args = [ "Down" ]; } ];
             "s" = [ { NewPane._args = [ "stacked" ]; } ];
             "x" = [

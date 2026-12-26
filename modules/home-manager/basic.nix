@@ -57,7 +57,7 @@ in
   };
 
   config = {
-    home.stateVersion = "22.05";
+    home.stateVersion = "27.05";
 
     home = {
       inherit (cfg) username;
@@ -86,7 +86,10 @@ in
         };
       };
 
-      man.generateCaches = false;
+      man = {
+        generateCaches = false;
+        package = mkIf pkgs.stdenv.hostPlatform.isDarwin pkgs.man;
+      };
 
       home-manager = {
         enable = true;

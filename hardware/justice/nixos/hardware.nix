@@ -26,13 +26,6 @@
     enableRedistributableFirmware = true;
   };
 
-  environment.etc."libinput/local-overrides.quirks".text = ''
-    [Elan Touchpad]
-    MatchName=*Elan Touchpad*
-    MatchBus=i2c
-    AttrPressureRange=50:40
-  '';
-
   # Networking
   time.timeZone = "America/Detroit";
   networking = {
