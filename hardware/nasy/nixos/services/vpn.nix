@@ -2,6 +2,7 @@
   config,
   lib,
   configdir,
+  containerImages,
   ...
 }:
 {
@@ -14,7 +15,7 @@
       Restart = "always";
     };
     containerConfig = {
-      image = "docker.io/qmcgaw/gluetun:latest";
+      image = containerImages.gluetun;
 
       publishPorts = [
         "6881:6881/tcp"

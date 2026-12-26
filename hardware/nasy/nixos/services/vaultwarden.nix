@@ -3,6 +3,7 @@
   mainaddr,
   configdir,
   mkTraefikLabels,
+  containerImages,
   ...
 }:
 let
@@ -17,7 +18,7 @@ in
         RestartSec = "10s";
       };
       containerConfig = {
-        image = "docker.io/vaultwarden/server:latest";
+        image = containerImages.vaultwarden;
         environments = {
           DOMAIN = "https://vaultwarden.${mainaddr}";
         };
@@ -43,7 +44,7 @@ in
         ];
       };
       containerConfig = {
-        image = "docker.io/ttionya/vaultwarden-backup:latest";
+        image = containerImages.vaultwarden-backup;
         environments = {
           BACKUP_FILE_SUFFIX = "%s-%Y%m%d-%H%M%S";
           BACKUP_KEEP_DAYS = "100";

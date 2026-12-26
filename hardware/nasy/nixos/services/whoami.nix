@@ -2,6 +2,7 @@
   lib,
   config,
   mkTraefikLabels,
+  containerImages,
   ...
 }:
 let
@@ -10,7 +11,7 @@ in
 {
   virtualisation.quadlet = {
     containers.whoami.containerConfig = {
-      image = "docker.io/traefik/whoami:latest";
+      image = containerImages.whoami;
       labels =
         mkTraefikLabels {
           subdomain = "whoami";

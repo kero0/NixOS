@@ -5,6 +5,7 @@
   mainaddr,
   configdir,
   sharesdir,
+  containerImages,
   ...
 }:
 let
@@ -22,7 +23,6 @@ let
       environments = {
         TZ = config.time.timeZone;
       };
-      autoUpdate = "registry";
       logDriver = "journald";
       networks = [
         "container:vpn"
@@ -39,7 +39,7 @@ in
   virtualisation.quadlet = {
     builds.aria2.buildConfig.file =
       (pkgs.writeText "Containerfile" ''
-        FROM docker.io/library/alpine:latest
+        FROM ${containerImages.alpine}
         RUN apk update && apk add --no-cache --update aria2
         ENTRYPOINT [ "aria2c", "--conf-path=/config/aria2.conf" ]
       '').outPath;
@@ -62,7 +62,7 @@ in
       };
       ariang = mkContainer {
         containerConfig = {
-          image = "docker.io/library/nginx:latest";
+          image = containerImages.nginx;
           volumes = [ "${pkgs.ariang}/share/ariang:/usr/share/nginx/html:ro" ];
           labels = {
             "traefik.http.routers.ariang.rule" = "Host(`downloader.${mainaddr}`)";

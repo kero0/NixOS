@@ -1,12 +1,9 @@
 {
   config,
   lib,
-  pkgs,
   ...
 }:
 let
-  backy = "209.209.10.60";
-  target = name: "oracle-backup@${backy}:storage/backups/oracle/${name}";
   sent = {
     "zroot/crypt/root" = "root";
     "zroot/crypt/home" = "home";
@@ -50,65 +47,12 @@ in
       datasets = lib.mapAttrs (_: _: { useTemplate = [ "oracle" ]; }) sent;
     };
 
-    # raw: backy gets ciphertext and never the key. its user there may only
-    # create and receive under storage/backups/oracle, never destroy, so no
-    # rollback and no pruning from here
-    syncoid = {
-      enable = true;
-      interval = "*-*-* 04:15:00";
-      sshKey = "/var/lib/syncoid/id_ed25519";
-      commonArgs = [
-        "--no-sync-snap"
-        "--no-rollback"
-        "--no-privilege-elevation"
-        "--sshport=9639"
-        "--sshoption=UserKnownHostsFile=/var/lib/syncoid/known_hosts"
-        # the first run learns backy's key, after that it has to match
-        "--sshoption=StrictHostKeyChecking=accept-new"
-      ];
-      commands = lib.mapAttrs (_: name: {
-        target = target name;
-        sendOptions = "w";
-        recvOptions = "u";
-      }) sent;
-    };
   };
 
-  systemd = {
-    tmpfiles.rules = [ "d /var/lib/syncoid 0700 syncoid syncoid -" ];
-    services = {
-      # its key, made on oracle; the public half goes in hardware/backy
-      syncoid-key = {
-        description = "Create syncoid's ssh key";
-        wantedBy = [ "multi-user.target" ];
-        serviceConfig = {
-          Type = "oneshot";
-          RemainAfterExit = true;
-          User = "syncoid";
-          UMask = "0077";
-        };
-        script = ''
-          [ -s /var/lib/syncoid/id_ed25519 ] || ${pkgs.openssh}/bin/ssh-keygen -q -t ed25519 -N "" -C oracle-syncoid -f /var/lib/syncoid/id_ed25519
-          touch /var/lib/syncoid/known_hosts
-        '';
-      };
-    }
-    // lib.mapAttrs' (
-      src: _:
-      lib.nameValuePair "syncoid-${lib.replaceStrings [ "/" ] [ "-" ] src}" {
-        requires = [ "syncoid-key.service" ];
-        after = [ "syncoid-key.service" ];
-        # backy and nothing else
-        serviceConfig = {
-          IPAddressAllow = [
-            "localhost"
-            backy
-          ];
-          IPAddressDeny = "any";
-          ReadWritePaths = [ "/var/lib/syncoid" ];
-        };
-      }
-    ) sent;
+  my.zfsBackup = {
+    enable = true;
+    publicKey = builtins.readFile ../../backy/nixos/oracle-backup.pub;
+    datasets = lib.mapAttrs (_: destination: { inherit destination; }) sent;
   };
 
   services.oracle.doctor.extraChecks = ''

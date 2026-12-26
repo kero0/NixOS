@@ -4,6 +4,7 @@
   configdir,
   sharesdir,
   mkTraefikLabels,
+  containerImages,
   ...
 }:
 let
@@ -25,7 +26,7 @@ in
         ];
       };
       containerConfig = {
-        image = "docker.io/jellyfin/jellyfin:latest";
+        image = containerImages.jellyfin;
         environments = {
           JELLYFIN_PublishedServerUrl = "media.${mainaddr}";
           NVIDIA_VISIBLE_DEVICES = "all";

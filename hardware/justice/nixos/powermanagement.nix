@@ -1,6 +1,6 @@
 { lib, ... }:
 {
-  boot.kernelParams = [ "mem_sleep_default=s2idle" ];
+  boot.kernelParams = [ "mem_sleep_default=deep" ];
 
   services = {
     throttled.enable = false;

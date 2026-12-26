@@ -1,0 +1,3 @@
+{
+  my.backup-shares = [ "Syncthing" ];
+}

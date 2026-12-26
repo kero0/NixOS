@@ -2,6 +2,7 @@
   sharesdir,
   genericServiceUser,
   mkTraefikLabels,
+  containerImages,
   ...
 }:
 let
@@ -28,7 +29,7 @@ in
           After = [ ];
         };
         containerConfig = {
-          image = "docker.io/fnsys/dockhand:latest";
+          image = containerImages.dockhand;
           environments = {
             DATA_DIR = "${sharesdir}/Stacks";
           };

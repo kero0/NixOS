@@ -4,6 +4,7 @@
   sharesdir,
   genericServiceUser,
   mkTraefikLabels,
+  containerImages,
   ...
 }:
 let
@@ -30,7 +31,7 @@ in
     };
     containers = {
       warracker-db.containerConfig = {
-        image = "docker.io/library/postgres:15-alpine";
+        image = containerImages.postgres;
         environments = {
           POSTGRES_DB = "warracker";
           POSTGRES_USER = "warracker";
@@ -58,7 +59,7 @@ in
           ];
         };
         containerConfig = {
-          image = "ghcr.io/sassanix/warracker/main:latest";
+          image = containerImages.warracker;
           environments =
             let
               dbenv = containers.warracker-db.containerConfig.environments;

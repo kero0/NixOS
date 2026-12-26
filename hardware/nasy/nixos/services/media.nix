@@ -4,6 +4,7 @@
   configdir,
   sharesdir,
   mkTraefikLabels,
+  containerImages,
   ...
 }:
 let
@@ -20,7 +21,6 @@ let
         PGID = "${toString config.users.groups.services.gid}";
         PUID = "${toString config.users.users.serviceuser.uid}";
       };
-      autoUpdate = "registry";
       logDriver = "journald";
     };
     serviceConfig = {
@@ -52,7 +52,7 @@ in
             WEBUI_PORT = "8130";
           in
           {
-            image = "docker.io/linuxserver/qbittorrent:latest";
+            image = containerImages.qbittorrent;
             environments = {
               inherit WEBUI_PORT;
             };
@@ -76,7 +76,7 @@ in
       };
       jackett = mkContainer {
         containerConfig = {
-          image = "docker.io/linuxserver/jackett:latest";
+          image = containerImages.jackett;
           volumes = [
             "${configdir}/jackett:/config:rw"
           ];
@@ -92,7 +92,7 @@ in
       };
       prowlarr = mkContainer {
         containerConfig = {
-          image = "docker.io/linuxserver/prowlarr:latest";
+          image = containerImages.prowlarr;
           volumes = [
             "${configdir}/prowlarr:/config:rw"
           ];
@@ -107,7 +107,7 @@ in
       };
       flaresolverr = mkContainer {
         containerConfig = {
-          image = "ghcr.io/flaresolverr/flaresolverr:latest";
+          image = containerImages.flaresolverr;
           environments = {
             LOG_LEVEL = "info";
             LOG_HTML = "false";
@@ -120,7 +120,7 @@ in
       };
       sonarr-main = mkLeafContainer {
         containerConfig = {
-          image = "docker.io/linuxserver/sonarr:latest";
+          image = containerImages.sonarr;
           volumes = [
             "${configdir}/sonarr:/config:rw"
             "${sharesdir}/Downloads:/downloads:rw"
@@ -137,7 +137,7 @@ in
       };
       radarr-main = mkLeafContainer {
         containerConfig = {
-          image = "docker.io/linuxserver/radarr:latest";
+          image = containerImages.radarr;
           volumes = [
             "${configdir}/radarr:/config:rw"
             "${sharesdir}/Downloads:/downloads:rw"
@@ -154,7 +154,7 @@ in
       };
       sonarr-kids = mkLeafContainer {
         containerConfig = {
-          image = "docker.io/linuxserver/sonarr:latest";
+          image = containerImages.sonarr;
           volumes = [
             "${configdir}/sonarr-kids:/config:rw"
             "${sharesdir}/Downloads:/downloads:rw"
@@ -171,7 +171,7 @@ in
       };
       radarr-kids = mkLeafContainer {
         containerConfig = {
-          image = "docker.io/linuxserver/radarr:latest";
+          image = containerImages.radarr;
           environments = {
             PGID = "${toString config.users.groups.services.gid}";
             PUID = "${toString config.users.users.serviceuser.uid}";

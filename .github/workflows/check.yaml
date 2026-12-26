@@ -8,6 +8,9 @@ on:
   push:
     branches:
       - main
+concurrency:
+  group: os-build-${{ github.ref }}
+  cancel-in-progress: true
 jobs:
   build-check:
     strategy:
@@ -35,10 +38,13 @@ jobs:
           - target: nixosConfigurations.hass.config.system.build.toplevel
             os: ubuntu-latest
             free-space: false
-          - target: nixosConfigurations.nasy.config.system.path
+          - target: nixosConfigurations.oracle.config.system.build.toplevel
             os: ubuntu-latest
             free-space: true
-          - target: nixosConfigurations.backy.config.system.path
+          - target: nixosConfigurations.nasy.config.system.build.toplevel
+            os: ubuntu-latest
+            free-space: true
+          - target: nixosConfigurations.backy.config.system.build.toplevel
             os: ubuntu-latest
             free-space: true
           - target: nixosConfigurations.vpny.config.system.build.toplevel
@@ -75,8 +81,9 @@ jobs:
       - uses: cachix/cachix-action@982fc1dcbd6f7b2fc2fffb14df5755bd482f4a1d
         with:
           name: kero0
-          authToken: "${{ secrets.CACHIX_AUTH_TOKEN }}"
+          authToken: "${{ github.event_name == 'push' && secrets.CACHIX_AUTH_TOKEN || '' }}"
           extraPullNames: nix-community
+          pushFilter: '(-source$|\.(tar\.(gz|xz|zst|bz2)|zip|deb|rpm|dmg|exe|msi|AppImage)$)'
 
       - name: Check OS build
         id: build
@@ -125,7 +132,7 @@ jobs:
           fi
 
       - name: Comment on PR
-        if: github.event_name == 'pull_request'
+        if: github.event_name == 'pull_request' && github.event.pull_request.user.login != 'dependabot[bot]'
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3
         env:
           BODY: ${{ steps.diff.outputs.body }}
@@ -183,6 +190,14 @@ jobs:
             echo "::endgroup::"
           done
           nix build --accept-flake-config --no-link -L .#checks.x86_64-linux.pre-commit-check
+          bash hardware/oracle/power/test-oracle-power.sh hardware/oracle/power/oracle-power.sh
+
+      - name: Run OpenTofu tests
+        working-directory: terraform/vpny
+        run: |
+          nix shell --accept-flake-config --impure \
+            --expr '(builtins.getFlake (toString ../..)).inputs.nixpkgs.legacyPackages.x86_64-linux.opentofu' \
+            -c sh -c 'tofu init -backend=false -input=false && tofu test'
 
   builds-passed:
     name: All builds succeeded

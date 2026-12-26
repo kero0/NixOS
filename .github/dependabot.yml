@@ -6,6 +6,10 @@ updates:
     open-pull-requests-limit: 100
     schedule:
       interval: "weekly"
+  - package-ecosystem: "docker"
+    directory: "/hardware/nasy/images"
+    schedule:
+      interval: "weekly"
   - package-ecosystem: nix
     directory: "/"
     open-pull-requests-limit: 100

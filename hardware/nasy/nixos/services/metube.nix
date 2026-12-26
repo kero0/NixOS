@@ -3,6 +3,7 @@
   configdir,
   sharesdir,
   mkTraefikLabels,
+  containerImages,
   ...
 }:
 let
@@ -22,7 +23,7 @@ in
       ];
     };
     containerConfig = {
-      image = "ghcr.io/alexta69/metube";
+      image = containerImages.metube;
       environments = {
         CREATE_CUSTOM_DIRS = "true";
         CUSTOM_DIRS = "true";

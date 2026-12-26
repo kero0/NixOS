@@ -6,6 +6,7 @@
   mainaddr,
   mkTraefikLabels,
   genericServiceUser,
+  containerImages,
   ...
 }:
 let
@@ -61,7 +62,7 @@ in
       booksDir
     ];
     containerConfig = {
-      image = "registry.gitlab.com/storyteller-platform/storyteller:latest-cuda-12.9.0";
+      image = containerImages.storyteller;
       environments = {
         AUTH_URL = "https://${subdomain}.${mainaddr}/api/v2/auth";
         STORYTELLER_CONFIG = "/config/storyteller.json";

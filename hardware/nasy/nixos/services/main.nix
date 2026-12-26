@@ -8,6 +8,7 @@
 }:
 {
   _module.args = rec {
+    containerImages = import ../../container-images.nix { inherit lib; };
     mainaddr = "whvdjsi.duckdns.org";
     configdir = "/storage/configs";
     sharesdir = "/storage/Shares";

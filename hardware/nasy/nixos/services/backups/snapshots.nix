@@ -18,9 +18,9 @@
         Timemachine = {
           frequently = 0;
           hourly = 0;
-          daily = 1;
-          weekly = 0;
-          monthly = 0;
+          daily = 2;
+          weekly = 1;
+          monthly = 1;
           yearly = 0;
           autosnap = true;
           autoprune = true;

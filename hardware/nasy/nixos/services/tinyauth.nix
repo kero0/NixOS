@@ -4,6 +4,7 @@
   mainaddr,
   configdir,
   mkTraefikLabels,
+  containerImages,
   ...
 }:
 let
@@ -48,7 +49,7 @@ in
         ];
       };
       containerConfig = {
-        image = "ghcr.io/pocket-id/pocket-id:v2";
+        image = containerImages.pocket-id;
         environments = rec {
           APP_URL = "https://pocket-id.${mainaddr}";
           TRUST_PROXY = "true";
@@ -94,7 +95,7 @@ in
         RestartSec = "10s";
       };
       containerConfig = {
-        image = "docker.io/lldap/lldap:stable";
+        image = containerImages.lldap;
         environments = {
           APP_URL = "https://pocket-id.${mainaddr}";
           GID = "${toString config.users.groups.services.gid}";
@@ -131,7 +132,7 @@ in
         ];
       };
       containerConfig = {
-        image = "ghcr.io/tinyauthapp/tinyauth:v5";
+        image = containerImages.tinyauth;
         environments = {
           TINYAUTH_APPURL = "https://tinyauth.${mainaddr}";
           TINYAUTH_OAUTH_AUTOREDIRECT = "pocketid";

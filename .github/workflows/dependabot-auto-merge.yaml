@@ -1,5 +1,7 @@
 name: Dependabot auto-merge
-on: pull_request
+on:
+  pull_request_target:
+    types: [opened, synchronize, reopened, edited]
 permissions:
   contents: write
   pull-requests: write
@@ -14,9 +16,62 @@ jobs:
         uses: dependabot/fetch-metadata@25dd0e34f4fe68f24cc83900b1fe3fe149efef98
         with:
           github-token: "${{ secrets.GITHUB_TOKEN }}"
+      - name: Allow Docker auto-merge
+        id: eligible
+        if: >-
+          steps.metadata.outputs.package-ecosystem == 'docker' &&
+          ((steps.metadata.outputs.new-version == 'latest' &&
+          !contains(steps.metadata.outputs.dependency-names, ',')) ||
+          (steps.metadata.outputs.update-type == 'version-update:semver-minor' ||
+          steps.metadata.outputs.update-type == 'version-update:semver-patch') &&
+          !contains(github.event.pull_request.body, 'breaking change') &&
+          !contains(github.event.pull_request.body, 'migration'))
+        run: echo "merge=true" >> "$GITHUB_OUTPUT"
+      - name: Explain Docker review
+        if: steps.metadata.outputs.package-ecosystem == 'docker' && steps.eligible.outputs.merge != 'true'
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3
+        env:
+          UPDATE_TYPE: ${{ steps.metadata.outputs.update-type }}
+        with:
+          script: |
+            const pr = context.payload.pull_request;
+            const current = (await github.rest.pulls.get({ ...context.repo, pull_number: pr.number })).data;
+            if (current.head.sha !== pr.head.sha || current.state !== 'open') {
+              core.setFailed('The pull request changed while being evaluated.');
+              return;
+            }
+            const { repository } = await github.graphql(
+              'query($owner:String!, $repo:String!, $number:Int!) { repository(owner:$owner, name:$repo) { pullRequest(number:$number) { id autoMergeRequest { enabledAt } } } }',
+              { owner: context.repo.owner, repo: context.repo.repo, number: pr.number }
+            );
+            if (repository.pullRequest.autoMergeRequest) {
+              await github.graphql(
+                'mutation($id:ID!) { disablePullRequestAutoMerge(input:{pullRequestId:$id}) { pullRequest { id } } }',
+                { id: repository.pullRequest.id }
+              );
+            }
+            const marker = `<!-- docker-update-review:${current.head.sha} -->`;
+            const comments = await github.paginate(github.rest.issues.listComments, {
+              ...context.repo, issue_number: pr.number, per_page: 100
+            });
+            if (comments.some(comment => comment.user?.login === 'github-actions[bot]' && comment.body?.includes(marker))) return;
+            const links = [...(current.body || '').matchAll(/\[([^\]]+)\]\((https:\/\/[^)\s]+)\)/g)]
+              .filter(([, label, url]) => /release|changelog|migration|upgrade/i.test(label + ' ' + url))
+              .slice(0, 10)
+              .map(([, label, url]) => `- [${label}](${url})`);
+            const message = [
+              marker,
+              '**Docker update requires human review.**',
+              `Dependabot update type: \`${process.env.UPDATE_TYPE || 'unknown'}\`.`,
+              links.length ? 'Upstream release or migration links:\n' + links.join('\n')
+                : 'Dependabot did not provide a release or migration documentation link; check the upstream project before merging.',
+              'Migration requirements are not automatically verified.'
+            ].filter(Boolean).join('\n\n');
+            await github.rest.issues.createComment({ ...context.repo, issue_number: pr.number, body: message });
       - name: Enable auto-merge for Dependabot PRs
-        if: steps.metadata.outputs.package-ecosystem == 'nix'
-        run: gh pr merge --auto --squash "$PR_URL"
+        if: steps.metadata.outputs.package-ecosystem == 'nix' || steps.eligible.outputs.merge == 'true'
+        run: gh pr merge --auto --squash --match-head-commit "$HEAD_SHA" "$PR_URL"
         env:
           PR_URL: ${{github.event.pull_request.html_url}}
           GH_TOKEN: ${{secrets.GITHUB_TOKEN}}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
