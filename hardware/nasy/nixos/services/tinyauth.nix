@@ -86,6 +86,7 @@ in
         environmentFiles = [
           config.sops.secrets.pocket-id-env.path
         ];
+        user = "${toString config.users.users.serviceuser.uid}:${toString config.users.groups.services.gid}";
         logDriver = "journald";
       };
     };
