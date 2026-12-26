@@ -1,5 +1,5 @@
 FROM docker.io/traefik/whoami:v1.12.0@sha256:c4717a8d1f0134a7444e24f881160e033991f23027c6c5a9a3f8fd22e70d1d44 AS whoami
-FROM docker.io/library/postgres:15.20-alpine@sha256:9b8a3e9df409af98166c2faa940273f65a7a09fe4d5639c12027106aaaf3f8c1 AS postgres
+FROM docker.io/library/postgres:19.0-alpine@sha256:6b82e2d3451fb17269ec8993e3aaad8e02f8d729c8c207a0a3cb83a3e938b6b8 AS postgres
 FROM docker.io/qmcgaw/gluetun:latest@sha256:c68dedb689c7630c0caf03ef39f1a608292e44b68ea577a9932b7c2f7feaf863 AS gluetun
 FROM docker.io/vaultwarden/server:1.38.0@sha256:56a42f2a8c00a9cdc4ba9e4bcbbe752799d2fa602544b380aa487ca1013ff950 AS vaultwarden
 FROM docker.io/ttionya/vaultwarden-backup:1.27.4@sha256:73072aaf24a589e507f27db72c2b44bad64e9df577dfe855d7f98711e3a2861c AS vaultwarden-backup
