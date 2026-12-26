@@ -11,6 +11,7 @@
       forceImportRoot = true;
       forceImportAll = true;
       devNodes = "/dev/disk/by-partlabel";
+      requestEncryptionCredentials = false;
       # extraPools = [ "storage" ];
     };
   };
