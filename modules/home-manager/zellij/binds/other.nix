@@ -44,12 +44,30 @@ in
         "Alt j" = [ { MoveFocus._args = [ "Down" ]; } ];
         "Alt k" = [ { MoveFocus._args = [ "Up" ]; } ];
         "Alt l" = [ { MoveFocus._args = [ "Right" ]; } ];
+        "Alt H" = [ { MovePane._args = [ "Left" ]; } ];
+        "Alt J" = [ { MovePane._args = [ "Down" ]; } ];
+        "Alt K" = [ { MovePane._args = [ "Up" ]; } ];
+        "Alt L" = [ { MovePane._args = [ "Right" ]; } ];
         "Alt p" = [
           { GoToPreviousTab = { }; }
           renumber
         ];
         "Alt n" = [
           { GoToNextTab = { }; }
+          renumber
+        ];
+        "Alt P" = [
+          { MoveTab._args = [ "Left" ]; }
+          renumber
+        ];
+        "Alt N" = [
+          { MoveTab._args = [ "Right" ]; }
+          renumber
+        ];
+        "Alt <" = [ { BreakPaneLeft = { }; } ];
+        "Alt >" = [ { BreakPaneRight = { }; } ];
+        "Alt B" = [
+          { BreakPane = { }; }
           renumber
         ];
 
