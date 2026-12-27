@@ -4,7 +4,10 @@
     zfs.trim.enable = true;
   };
   boot = {
-    kernelParams = [ "zfs_force=1" ];
+    kernelParams = [
+      "zfs_force=1"
+      "zfs.zfs_arc_max=${toString (512 * 1024 * 1024)}"
+    ];
     supportedFilesystems = [ "zfs" ];
 
     zfs = {

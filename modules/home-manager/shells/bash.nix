@@ -9,12 +9,21 @@ let
     mkAfter
     mkEnableOption
     mkIf
+    mkOption
     strings
+    types
     ;
   cfg = config.my.home.shell.bash;
 in
 {
-  options.my.home.shell.bash.enable = mkEnableOption "bash module";
+  options.my.home.shell.bash = {
+    enable = mkEnableOption "bash module";
+    blesh.enable = mkOption {
+      type = types.bool;
+      default = true;
+      description = "Enable ble.sh line editor in bash";
+    };
+  };
   config = mkIf cfg.enable {
     programs = {
       direnv.enableBashIntegration = false; # direnv needs to be before blesh
@@ -54,9 +63,9 @@ in
               ''
 
               # blesh
-              ''
+              (strings.optionalString cfg.blesh.enable ''
                 source ${pkgs.blesh}/share/blesh/ble.sh
-              ''
+              '')
             ];
           in
           mkAfter ''

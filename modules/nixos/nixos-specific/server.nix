@@ -18,6 +18,7 @@ in
 {
   options.my.server = {
     enable = mkEnableOption "Common server preset";
+    minimal = mkEnableOption "Low-overhead server preset";
     hardening.enable = mkOption {
       type = types.bool;
       default = true;
@@ -35,6 +36,11 @@ in
         user.enable = true;
       };
     }
+    (mkIf cfg.minimal {
+      catppuccin.enable = lib.mkForce false;
+      my.user.shell = mkDefault "${pkgs.bashInteractive}/bin/bash";
+      services.journald.settings.Journal.SystemMaxUse = mkDefault "100M";
+    })
     (mkIf cfg.hardening.enable {
       security = {
         audit.enable = true;

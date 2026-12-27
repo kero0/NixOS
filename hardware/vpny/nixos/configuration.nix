@@ -1,12 +1,9 @@
 {
   config,
-  lib,
   myuser,
   ...
 }:
 {
-  catppuccin.enable = lib.mkForce false;
-
   boot = {
     loader.systemd-boot.enable = true;
     loader.efi.canTouchEfiVariables = false;
@@ -35,8 +32,6 @@
       IPv6AcceptRA = true;
     };
   };
-
-  services.fail2ban.enable = true;
 
   users.users.root.openssh.authorizedKeys.keys =
     config.users.users.${myuser}.openssh.authorizedKeys.keys;

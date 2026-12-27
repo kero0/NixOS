@@ -1,39 +1,16 @@
 { config, ... }:
+let
+  lokiPort = config.services.loki.configuration.server.http_listen_port;
+  promPort = config.services.prometheus.port;
+in
 {
-  services.alloy = {
-    enable = true;
-    extraFlags = [
-      "--server.http.listen-addr=127.0.0.1:${
-        toString (config.services.loki.configuration.server.http_listen_port + 1)
-      }"
-      "--disable-reporting"
-    ];
+  my.services.monitoring = {
+    lokiUrl = "http://127.0.0.1:${toString lokiPort}/loki/api/v1/push";
+    prometheusRemoteWriteUrl = "http://127.0.0.1:${toString promPort}/api/v1/write";
+    httpListenPort = lokiPort + 1;
   };
-  environment.etc."alloy/loki.alloy".text = ''
-    loki.write "endpoint" {
-      endpoint {
-        url = "http://127.0.0.1:${toString config.services.loki.configuration.server.http_listen_port}/loki/api/v1/push"
-      }
-    }
 
-    loki.relabel "journal" {
-      forward_to = [ ]
-      rule {
-        source_labels = [ "__journal__systemd_unit" ]
-        target_label = "systemd_unit"
-      }
-      rule {
-        source_labels = [ "__journal_syslog_identifier" ]
-        target_label = "syslog_identifier"
-      }
-    }
-
-    loki.source.journal "read"  {
-      forward_to = [ loki.write.endpoint.receiver ]
-      relabel_rules = loki.relabel.journal.rules
-      labels = { component = "loki.source.journal" }
-    }
-
+  environment.etc."alloy/syslog.alloy".text = ''
     discovery.relabel "syslog" {
         targets = []
 
@@ -49,6 +26,34 @@
 
         rule {
             source_labels = ["__syslog_message_severity"]
+            target_label  = "level"
+        }
+
+        rule {
+            source_labels = ["level"]
+            regex         = "emergency"
+            replacement   = "emerg"
+            target_label  = "level"
+        }
+
+        rule {
+            source_labels = ["level"]
+            regex         = "critical"
+            replacement   = "crit"
+            target_label  = "level"
+        }
+
+        rule {
+            source_labels = ["level"]
+            regex         = "error"
+            replacement   = "err"
+            target_label  = "level"
+        }
+
+        rule {
+            source_labels = ["level"]
+            regex         = "informational"
+            replacement   = "info"
             target_label  = "level"
         }
 
@@ -92,10 +97,9 @@
             label_structured_data = true
             syslog_format = "rfc3164"
         }
-        forward_to    = [loki.write.endpoint.receiver]
+        forward_to    = [loki.write.nasy.receiver]
         relabel_rules = discovery.relabel.syslog.rules
     }
-
   '';
   networking.firewall.allowedUDPPorts = [
     1514

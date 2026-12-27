@@ -7,23 +7,24 @@
 let
   inherit (lib) mkEnableOption mkIf;
   cfg = config.my.home.shell.tools;
+  isLinuxDesktop = pkgs.stdenv.hostPlatform.isLinux && config.my.home.desktop.enable;
 in
 {
   options.my.home.shell.tools.enable = mkEnableOption "Basic shell tools";
   config = mkIf cfg.enable {
     services = {
       lorri = {
-        enable = pkgs.stdenv.hostPlatform.isLinux;
+        enable = isLinuxDesktop;
         enableNotifications = true;
       };
     };
     programs = {
       command-not-found.enable = false;
       eza.enable = true;
-      feh.enable = pkgs.stdenv.hostPlatform.isLinux;
+      feh.enable = isLinuxDesktop;
       jq.enable = true;
       man.enable = true;
-      zathura.enable = pkgs.stdenv.hostPlatform.isLinux;
+      zathura.enable = isLinuxDesktop;
 
       direnv = {
         enable = true;

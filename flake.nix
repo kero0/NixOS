@@ -186,6 +186,7 @@
           myuser,
           system,
           age ? true,
+          withHomeManager ? true,
         }:
         let
           isDarwin = lib.hasSuffix "darwin" system;
@@ -208,6 +209,8 @@
                 ;
             };
           }
+        ]
+        ++ lib.optionals withHomeManager [
           home-manager.${kind}.home-manager
           {
             home-manager = {
@@ -260,6 +263,7 @@
           system ? "x86_64-linux",
           myuser ? "kirolsb",
           age ? true,
+          withHomeManager ? true,
           modules ? [ ],
         }:
         lib.nixosSystem {
@@ -270,6 +274,7 @@
                 myuser
                 system
                 age
+                withHomeManager
                 ;
             }
             ++ modules;
@@ -350,6 +355,7 @@
         tang = {
           system = "aarch64-linux";
           age = false;
+          withHomeManager = false;
         };
         nasy = {
           age = false;
@@ -373,8 +379,6 @@
                 rootfs.device = "/dev/xvda";
               };
             }
-            # same home as nasy
-            { home-manager.users.kirolsb.imports = umport { ipath = ./hardware/nasy/home; }; }
           ];
         };
         vpny = {

@@ -24,10 +24,6 @@ in
   services = {
     prometheus.scrapeConfigs = [
       {
-        job_name = "oracle";
-        static_configs = [ { targets = [ "oracle.localdomain:9100" ]; } ];
-      }
-      {
         job_name = "oracle-gpu";
         static_configs = [ { targets = [ "oracle.localdomain:9835" ]; } ];
       }
