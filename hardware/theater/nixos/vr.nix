@@ -1,5 +1,12 @@
-{ pkgs, lib, ... }:
+{
+  config,
+  pkgs,
+  lib,
+  ...
+}:
 let
+  vrcompositorLauncher = "${config.my.user.homedir}/.local/share/Steam/steamapps/common/SteamVR/bin/linux64/vrcompositor-launcher";
+
   rift-s-src = pkgs.fetchFromGitHub {
     owner = "lbgos";
     repo = "rift-s-linux";
@@ -146,8 +153,47 @@ in
   services.udev.packages = [ rift-s-linux ];
   hardware.graphics.extraPackages = [ rift-s-linux ];
 
-  systemd.packages = [ rift-s-linux ];
-  systemd.user.services.rifts-steamvr-registration.wantedBy = [ "default.target" ];
+  systemd = {
+    packages = [ rift-s-linux ];
+    user.services = {
+      rifts-steamvr-registration.wantedBy = [ "default.target" ];
+      monado = {
+        overrideStrategy = "asDropin";
+        serviceConfig.ExecStart = [
+          ""
+          "${config.security.wrapperDir}/monado-service"
+        ];
+      };
+    };
+    services.steamvr-cap-sys-nice = {
+      description = "Grant CAP_SYS_NICE to SteamVR vrcompositor-launcher for async reprojection";
+      wantedBy = [ "multi-user.target" ];
+      unitConfig.ConditionPathExists = vrcompositorLauncher;
+      serviceConfig.Type = "oneshot";
+      script = ''
+        bin=${lib.escapeShellArg vrcompositorLauncher}
+        if [ -f "$bin" ] && [ ! -L "$bin" ]; then
+          if ! ${pkgs.libcap}/bin/getcap "$bin" | grep -q 'cap_sys_nice=ep'; then
+            ${pkgs.libcap}/bin/setcap cap_sys_nice+ep "$bin"
+          fi
+        fi
+      '';
+    };
+
+    paths.steamvr-cap-sys-nice = {
+      description = "Re-apply CAP_SYS_NICE when SteamVR updates vrcompositor-launcher";
+      wantedBy = [ "multi-user.target" ];
+      pathConfig.PathChanged = vrcompositorLauncher;
+    };
+  };
+
+  security.wrappers.monado-service = {
+    setuid = false;
+    owner = "root";
+    group = "root";
+    capabilities = "cap_sys_nice+eip";
+    source = lib.getExe' rift-s-linux "monado-service";
+  };
 
   environment = {
     systemPackages = [
@@ -162,15 +208,4 @@ in
     ]);
     sessionVariables.VIT_SYSTEM_LIBRARY_PATH = "${basalt-monado-rifts}/lib/libbasalt.so";
   };
-
-  boot.kernelPatches = [
-    {
-      name = "amdgpu-ignore-ctx-privileges";
-      patch = pkgs.fetchpatch {
-        name = "cap_sys_nice_begone.patch";
-        url = "https://github.com/Frogging-Family/community-patches/raw/7b729b5582bb369f17677cd6f4aa91fdbd816769/linux61-tkg/cap_sys_nice_begone.mypatch";
-        hash = "sha256-Y3a0+x2xvHsfLax/uwycdJf3xLxvVfkfDVqjkxNaYEo=";
-      };
-    }
-  ];
 }
