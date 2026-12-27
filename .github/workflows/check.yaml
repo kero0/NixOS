@@ -234,21 +234,10 @@ jobs:
             --expr '(builtins.getFlake (toString ../..)).inputs.nixpkgs.legacyPackages.x86_64-linux.opentofu' \
             -c sh -c 'tofu init -backend=false -input=false && tofu test'
 
-  promote-deployed:
-    needs: [build-check, eval-check]
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    runs-on: ubuntu-latest
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-
-      - name: Advance deployed branch for comin
-        run: |
-          git push origin HEAD:refs/heads/deployed --force
-
   builds-passed:
     name: All builds succeeded
     needs:
+      - plan
       - build-check
       - eval-check
     runs-on: ubuntu-latest
@@ -256,8 +245,56 @@ jobs:
     steps:
       - name: Check test results
         run: |
-          if [ "${{ needs.build-check.result }}" != "success" ] || [ "${{ needs.eval-check.result }}" != "success" ]; then
-            echo "Some tests failed"
+          if [ "${{ needs.plan.outputs.has_targets }}" = "true" ] && [ "${{ needs.build-check.result }}" != "success" ]; then
+            echo "Build check failed"
+            exit 1
+          fi
+          if [ "${{ needs.plan.outputs.run_eval }}" = "true" ] && [ "${{ needs.eval-check.result }}" != "success" ]; then
+            echo "Eval check failed"
             exit 1
           fi
           echo "All tests passed"
+
+  promote-deployed:
+    needs: [builds-passed]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+
+      - name: Advance deployed branch and prune stale deployed-testing branches
+        shell: bash
+        run: |
+          set -euo pipefail
+          git push origin HEAD:refs/heads/deployed --force
+
+          active_testing="$(
+            git ls-remote --heads origin 'refs/heads/testing-*' \
+              | awk '{sub("^refs/heads/testing-", "", $2); print $2}'
+          )"
+          for host in $(
+            git ls-remote --heads origin 'refs/heads/deployed-testing-*' \
+              | awk '{sub("^refs/heads/deployed-testing-", "", $2); print $2}'
+          ); do
+            if ! grep -Fxq "$host" <<< "$active_testing"; then
+              echo "Deleting stale branch deployed-testing-$host"
+              git push origin --delete "deployed-testing-$host" || true
+            fi
+          done
+
+  promote-deployed-testing:
+    needs: [plan, builds-passed]
+    if: >-
+      github.event_name == 'push' &&
+      startsWith(github.ref, 'refs/heads/testing-') &&
+      needs.plan.outputs.has_targets == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+
+      - name: Advance deployed-testing branch for comin
+        shell: bash
+        run: |
+          git push origin "HEAD:refs/heads/deployed-${GITHUB_REF_NAME}" --force
