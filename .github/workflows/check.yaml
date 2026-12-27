@@ -8,48 +8,72 @@ on:
   push:
     branches:
       - main
+      - testing-*
 concurrency:
   group: os-build-${{ github.ref }}
   cancel-in-progress: true
 jobs:
+  plan:
+    runs-on: ubuntu-latest
+    outputs:
+      matrix: ${{ steps.select.outputs.matrix }}
+      has_targets: ${{ steps.select.outputs.has_targets }}
+      run_eval: ${{ steps.select.outputs.run_eval }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+
+      - name: Select build targets
+        id: select
+        shell: bash
+        run: |
+          set -euo pipefail
+          all_targets='[
+            {"host": "Kirolss-MacBook-Pro", "target": "darwinConfigurations.Kirolss-MacBook-Pro.system", "os": "macos-15", "free-space": false},
+            {"host": "home-kirolsb", "target": "homeConfigurations.kirolsb.activationPackage", "os": "ubuntu-latest", "free-space": false},
+            {"host": "Kirols-xps9575", "target": "nixosConfigurations.Kirols-xps9575.config.system.build.toplevel", "os": "ubuntu-latest", "free-space": true},
+            {"host": "justice", "target": "nixosConfigurations.justice.config.system.build.toplevel", "os": "ubuntu-latest", "free-space": true},
+            {"host": "theater", "target": "nixosConfigurations.theater.config.system.build.toplevel", "os": "ubuntu-latest", "free-space": true},
+            {"host": "tang", "target": "nixosConfigurations.tang.config.system.build.toplevel", "os": "ubuntu-24.04-arm", "free-space": false},
+            {"host": "hass", "target": "nixosConfigurations.hass.config.system.build.toplevel", "os": "ubuntu-latest", "free-space": false},
+            {"host": "oracle", "target": "nixosConfigurations.oracle.config.system.build.toplevel", "os": "ubuntu-latest", "free-space": true},
+            {"host": "nasy", "target": "nixosConfigurations.nasy.config.system.build.toplevel", "os": "ubuntu-latest", "free-space": true},
+            {"host": "backy", "target": "nixosConfigurations.backy.config.system.build.toplevel", "os": "ubuntu-latest", "free-space": true},
+            {"host": "vpny", "target": "nixosConfigurations.vpny.config.system.build.toplevel", "os": "ubuntu-24.04-arm", "free-space": false}
+          ]'
+
+          event="${{ github.event_name }}"
+          ref_name="${{ github.ref_name }}"
+          run_eval="true"
+
+          if [ "$event" = "push" ] && [[ "$ref_name" == testing-* ]]; then
+            host="${ref_name#testing-}"
+            selected="$(jq -c --arg host "$host" '[.[] | select(.host == $host)]' <<< "$all_targets")"
+            run_eval="false"
+          elif [ "$event" = "push" ] && [ "$ref_name" = "main" ]; then
+            testing_hosts="$(
+              git ls-remote --heads origin 'refs/heads/testing-*' \
+                | awk '{sub("^refs/heads/testing-", "", $2); print $2}' \
+                | jq -R -s -c 'split("\n") | map(select(length > 0))'
+            )"
+            echo "Excluding hosts with active testing branches: $testing_hosts"
+            selected="$(jq -c --argjson excluded "$testing_hosts" '[.[] | select((.host as $h | $excluded | index($h)) == null)]' <<< "$all_targets")"
+          else
+            selected="$(jq -c '.' <<< "$all_targets")"
+          fi
+
+          count="$(jq 'length' <<< "$selected")"
+          echo "Selected $count target(s): $selected"
+          echo "matrix={\"include\":$selected}" >> "$GITHUB_OUTPUT"
+          echo "has_targets=$([ "$count" -gt 0 ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
+          echo "run_eval=$run_eval" >> "$GITHUB_OUTPUT"
+
   build-check:
+    needs: plan
+    if: needs.plan.outputs.has_targets == 'true'
     strategy:
       fail-fast: false
-      matrix:
-        include:
-          - target: darwinConfigurations.Kirolss-MacBook-Pro.system
-            os: macos-15
-            free-space: false
-          - target: homeConfigurations.kirolsb.activationPackage
-            os: ubuntu-latest
-            free-space: false
-          - target: nixosConfigurations.Kirols-xps9575.config.system.build.toplevel
-            os: ubuntu-latest
-            free-space: true
-          - target: nixosConfigurations.justice.config.system.build.toplevel
-            os: ubuntu-latest
-            free-space: true
-          - target: nixosConfigurations.theater.config.system.build.toplevel
-            os: ubuntu-latest
-            free-space: true
-          - target: nixosConfigurations.tang.config.system.build.toplevel
-            os: ubuntu-24.04-arm
-            free-space: false
-          - target: nixosConfigurations.hass.config.system.build.toplevel
-            os: ubuntu-latest
-            free-space: false
-          - target: nixosConfigurations.oracle.config.system.build.toplevel
-            os: ubuntu-latest
-            free-space: true
-          - target: nixosConfigurations.nasy.config.system.build.toplevel
-            os: ubuntu-latest
-            free-space: true
-          - target: nixosConfigurations.backy.config.system.build.toplevel
-            os: ubuntu-latest
-            free-space: true
-          - target: nixosConfigurations.vpny.config.system.build.toplevel
-            os: ubuntu-24.04-arm
-            free-space: false
+      matrix: ${{ fromJson(needs.plan.outputs.matrix) }}
     runs-on: ${{ matrix.os }}
     steps:
       - name: Checkout repository
@@ -83,7 +107,7 @@ jobs:
           name: kero0
           authToken: "${{ github.event_name == 'push' && secrets.CACHIX_AUTH_TOKEN || '' }}"
           extraPullNames: nix-community
-          pushFilter: '(-source$|\.(tar\.(gz|xz|zst|bz2)|zip|deb|rpm|dmg|exe|msi|AppImage)$)'
+          skipPush: true
 
       - name: Check OS build
         id: build
@@ -99,6 +123,14 @@ jobs:
             echo "build_result=failure" >> $GITHUB_OUTPUT
             exit $res
           fi
+
+      - name: Push latest build to Cachix
+        if: github.event_name == 'push' && env.CACHIX_AUTH_TOKEN != ''
+        env:
+          CACHIX_AUTH_TOKEN: ${{ secrets.CACHIX_AUTH_TOKEN }}
+        shell: bash
+        run: |
+          cachix push kero0 "${{ steps.build.outputs.result }}"
 
       - name: Diff profile
         id: diff
@@ -164,6 +196,8 @@ jobs:
             });
 
   eval-check:
+    needs: plan
+    if: needs.plan.outputs.run_eval == 'true'
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
@@ -179,6 +213,7 @@ jobs:
         with:
           name: kero0
           extraPullNames: nix-community
+          skipPush: true
 
       - name: Evaluate images and run flake checks
         shell: bash
@@ -198,6 +233,18 @@ jobs:
           nix shell --accept-flake-config --impure \
             --expr '(builtins.getFlake (toString ../..)).inputs.nixpkgs.legacyPackages.x86_64-linux.opentofu' \
             -c sh -c 'tofu init -backend=false -input=false && tofu test'
+
+  promote-deployed:
+    needs: [build-check, eval-check]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+
+      - name: Advance deployed branch for comin
+        run: |
+          git push origin HEAD:refs/heads/deployed --force
 
   builds-passed:
     name: All builds succeeded

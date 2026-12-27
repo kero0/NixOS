@@ -1596,12 +1596,475 @@ let
     ];
   };
 
+  cominGitopsDashboard = {
+    uid = "comin-gitops";
+    title = "Comin GitOps Status";
+    tags = [
+      "fleet"
+      "gitops"
+      "comin"
+      "nixos"
+    ];
+    timezone = "browser";
+    schemaVersion = 39;
+    refresh = "30s";
+    time = {
+      from = "now-24h";
+      to = "now";
+    };
+    links = [
+      {
+        title = "Fleet Overview";
+        type = "link";
+        icon = "dashboard";
+        url = "/d/fleet-overview";
+        targetBlank = false;
+      }
+      {
+        title = "Send Comin Failure to Remote Copilot";
+        type = "link";
+        icon = "external link";
+        url = "/triage?host=\${host:percentencode}&unit=comin.service&from=\${__from}&to=\${__to}&target=remote";
+        targetBlank = true;
+      }
+      {
+        title = "Send Comin Failure to Local Oracle";
+        type = "link";
+        icon = "external link";
+        url = "/triage?host=\${host:percentencode}&unit=comin.service&from=\${__from}&to=\${__to}&target=local";
+        targetBlank = true;
+      }
+    ];
+    templating.list = [
+      {
+        name = "role";
+        label = "Role";
+        type = "query";
+        datasource = promDs;
+        query = "label_values(comin_build_info, role)";
+        includeAll = true;
+        multi = true;
+        current = {
+          selected = true;
+          text = "All";
+          value = "$__all";
+        };
+        refresh = 1;
+      }
+      {
+        name = "host";
+        label = "Host";
+        type = "query";
+        datasource = promDs;
+        query = ''label_values(comin_build_info{role=~"$role"}, host)'';
+        includeAll = true;
+        multi = true;
+        current = {
+          selected = true;
+          text = "All";
+          value = "$__all";
+        };
+        refresh = 1;
+      }
+    ];
+    panels = [
+      {
+        id = 1;
+        type = "stat";
+        title = "Hosts Running Comin";
+        datasource = promDs;
+        gridPos = {
+          x = 0;
+          y = 0;
+          w = 6;
+          h = 4;
+        };
+        targets = [
+          {
+            refId = "A";
+            expr = ''count(comin_build_info{role=~"$role", host=~"$host"})'';
+            instant = true;
+          }
+        ];
+        fieldConfig.defaults = {
+          noValue = "0";
+          color.mode = "thresholds";
+          thresholds = {
+            mode = "absolute";
+            steps = [
+              {
+                color = "red";
+                value = null;
+              }
+              {
+                color = "green";
+                value = 1;
+              }
+            ];
+          };
+        };
+      }
+      {
+        id = 2;
+        type = "stat";
+        title = "Hosts Needing Reboot";
+        datasource = promDs;
+        gridPos = {
+          x = 6;
+          y = 0;
+          w = 6;
+          h = 4;
+        };
+        targets = [
+          {
+            refId = "A";
+            expr = ''count(comin_need_to_reboot{role=~"$role", host=~"$host"} == 1) or vector(0)'';
+            instant = true;
+          }
+        ];
+        fieldConfig.defaults = {
+          noValue = "0";
+          color.mode = "thresholds";
+          thresholds = {
+            mode = "absolute";
+            steps = [
+              {
+                color = "green";
+                value = null;
+              }
+              {
+                color = "orange";
+                value = 1;
+              }
+            ];
+          };
+        };
+      }
+      {
+        id = 3;
+        type = "stat";
+        title = "Hosts Suspended";
+        datasource = promDs;
+        gridPos = {
+          x = 12;
+          y = 0;
+          w = 6;
+          h = 4;
+        };
+        targets = [
+          {
+            refId = "A";
+            expr = ''count(comin_is_suspended{role=~"$role", host=~"$host"} == 1) or vector(0)'';
+            instant = true;
+          }
+        ];
+        fieldConfig.defaults = {
+          noValue = "0";
+          color.mode = "thresholds";
+          thresholds = {
+            mode = "absolute";
+            steps = [
+              {
+                color = "green";
+                value = null;
+              }
+              {
+                color = "yellow";
+                value = 1;
+              }
+            ];
+          };
+        };
+      }
+      {
+        id = 4;
+        type = "stat";
+        title = "Failing Hosts (Fetch/Eval/Build/Deploy)";
+        datasource = promDs;
+        gridPos = {
+          x = 18;
+          y = 0;
+          w = 6;
+          h = 4;
+        };
+        targets = [
+          {
+            refId = "A";
+            expr = ''count((max by (host) (comin_last_fetch_failed{role=~"$role", host=~"$host"}) == 1) or (comin_last_eval_failed{role=~"$role", host=~"$host"} == 1) or (comin_last_build_failed{role=~"$role", host=~"$host"} == 1) or (comin_last_deployment_failed{role=~"$role", host=~"$host"} == 1)) or vector(0)'';
+            instant = true;
+          }
+        ];
+        fieldConfig.defaults = {
+          noValue = "0";
+          color.mode = "thresholds";
+          thresholds = {
+            mode = "absolute";
+            steps = [
+              {
+                color = "green";
+                value = null;
+              }
+              {
+                color = "red";
+                value = 1;
+              }
+            ];
+          };
+        };
+      }
+      {
+        id = 5;
+        type = "table";
+        title = "GitOps Status by Host";
+        datasource = promDs;
+        gridPos = {
+          x = 0;
+          y = 4;
+          w = 24;
+          h = 8;
+        };
+        targets = [
+          {
+            refId = "A";
+            expr = ''max by (host, commit_id, status) (comin_deployment_info{role=~"$role", host=~"$host"})'';
+            instant = true;
+            format = "table";
+          }
+          {
+            refId = "B";
+            expr = ''max by (host) (comin_need_to_reboot{role=~"$role", host=~"$host"})'';
+            instant = true;
+            format = "table";
+          }
+          {
+            refId = "C";
+            expr = ''max by (host) (comin_is_suspended{role=~"$role", host=~"$host"})'';
+            instant = true;
+            format = "table";
+          }
+          {
+            refId = "D";
+            expr = ''max by (host) (comin_last_fetch_failed{role=~"$role", host=~"$host"})'';
+            instant = true;
+            format = "table";
+          }
+          {
+            refId = "E";
+            expr = ''max by (host) (comin_last_eval_failed{role=~"$role", host=~"$host"})'';
+            instant = true;
+            format = "table";
+          }
+          {
+            refId = "F";
+            expr = ''max by (host) (comin_last_build_failed{role=~"$role", host=~"$host"})'';
+            instant = true;
+            format = "table";
+          }
+          {
+            refId = "G";
+            expr = ''max by (host) (comin_last_deployment_failed{role=~"$role", host=~"$host"})'';
+            instant = true;
+            format = "table";
+          }
+        ];
+        transformations = [
+          {
+            id = "merge";
+            options = { };
+          }
+          {
+            id = "organize";
+            options = {
+              excludeByName = {
+                Time = true;
+                "Value #A" = true;
+              };
+              indexByName = {
+                host = 0;
+                commit_id = 1;
+                status = 2;
+                "Value #B" = 3;
+                "Value #C" = 4;
+                "Value #D" = 5;
+                "Value #E" = 6;
+                "Value #F" = 7;
+                "Value #G" = 8;
+              };
+              renameByName = {
+                host = "Host";
+                commit_id = "Commit";
+                status = "Last Status";
+                "Value #B" = "Reboot Needed";
+                "Value #C" = "Suspended";
+                "Value #D" = "Fetch Fail";
+                "Value #E" = "Eval Fail";
+                "Value #F" = "Build Fail";
+                "Value #G" = "Deploy Fail";
+              };
+            };
+          }
+        ];
+        options = {
+          cellHeight = "sm";
+          showHeader = true;
+        };
+        fieldConfig = {
+          defaults = {
+            custom.filterable = true;
+            links = [
+              {
+                title = "Inspect comin.service logs";
+                url = "/d/fleet-logs?var-host=\${__data.fields.Host}&var-unit=comin.service&\${__url_time_range}";
+              }
+              {
+                title = "Send to Remote Copilot (Oracle)";
+                url = "/triage?host=\${__data.fields.Host}&unit=comin.service&from=\${__from}&to=\${__to}&target=remote";
+                targetBlank = true;
+              }
+              {
+                title = "Send to Local Oracle";
+                url = "/triage?host=\${__data.fields.Host}&unit=comin.service&from=\${__from}&to=\${__to}&target=local";
+                targetBlank = true;
+              }
+            ];
+          };
+          overrides = [
+            {
+              matcher = {
+                id = "byRegexp";
+                options = "^(Reboot Needed|Suspended|Fetch Fail|Eval Fail|Build Fail|Deploy Fail)$";
+              };
+              properties = [
+                {
+                  id = "mappings";
+                  value = [
+                    {
+                      type = "value";
+                      options = {
+                        "0" = {
+                          text = "OK";
+                          color = "green";
+                        };
+                        "1" = {
+                          text = "YES";
+                          color = "red";
+                        };
+                      };
+                    }
+                  ];
+                }
+                {
+                  id = "custom.cellOptions";
+                  value = {
+                    type = "color-text";
+                  };
+                }
+              ];
+            }
+          ];
+        };
+      }
+      {
+        id = 6;
+        type = "timeseries";
+        title = "Git Fetch Rate by Host & Status";
+        datasource = promDs;
+        gridPos = {
+          x = 0;
+          y = 12;
+          w = 12;
+          h = 7;
+        };
+        targets = [
+          {
+            refId = "A";
+            expr = ''sum by (host, status) (rate(comin_fetch_count{role=~"$role", host=~"$host"}[15m]))'';
+            legendFormat = "{{host}} ({{status}})";
+          }
+        ];
+        fieldConfig.defaults = {
+          unit = "ops";
+          min = 0;
+        };
+      }
+      {
+        id = 7;
+        type = "timeseries";
+        title = "Reboot Pending & Stage Failures Over Time";
+        datasource = promDs;
+        gridPos = {
+          x = 12;
+          y = 12;
+          w = 12;
+          h = 7;
+        };
+        targets = [
+          {
+            refId = "A";
+            expr = ''comin_need_to_reboot{role=~"$role", host=~"$host"}'';
+            legendFormat = "{{host}} reboot";
+          }
+          {
+            refId = "B";
+            expr = ''comin_last_eval_failed{role=~"$role", host=~"$host"}'';
+            legendFormat = "{{host}} eval-fail";
+          }
+          {
+            refId = "C";
+            expr = ''comin_last_build_failed{role=~"$role", host=~"$host"}'';
+            legendFormat = "{{host}} build-fail";
+          }
+          {
+            refId = "D";
+            expr = ''comin_last_deployment_failed{role=~"$role", host=~"$host"}'';
+            legendFormat = "{{host}} deploy-fail";
+          }
+        ];
+        fieldConfig.defaults = {
+          min = 0;
+          max = 1;
+          custom = {
+            drawStyle = "line";
+            lineInterpolation = "stepAfter";
+            fillOpacity = 20;
+          };
+        };
+      }
+      {
+        id = 8;
+        type = "logs";
+        title = "Comin & GitOps Logs (Switch / Reboot Queue / Failures)";
+        datasource = lokiDs;
+        gridPos = {
+          x = 0;
+          y = 19;
+          w = 24;
+          h = 10;
+        };
+        targets = [
+          {
+            refId = "A";
+            expr = ''{job="systemd-journal", role=~"$role", host=~"$host", syslog_identifier=~"comin|comin-gitops"}'';
+          }
+        ];
+        options = {
+          showTime = true;
+          showLabels = true;
+          wrapLogMessage = true;
+          enableLogDetails = true;
+          sortOrder = "Descending";
+        };
+      }
+    ];
+  };
+
   dashboardsDir = pkgs.runCommand "fleet-grafana-dashboards" { } ''
     mkdir -p $out
     cp ${pkgs.writeText "fleet-overview.json" (builtins.toJSON fleetOverviewDashboard)} $out/fleet-overview.json
     cp ${pkgs.writeText "fleet-logs.json" (builtins.toJSON fleetLogsDashboard)} $out/fleet-logs.json
     cp ${pkgs.writeText "esphome-logs.json" (builtins.toJSON esphomeLogsDashboard)} $out/esphome-logs.json
     cp ${pkgs.writeText "failed-units.json" (builtins.toJSON failedUnitsDashboard)} $out/failed-units.json
+    cp ${pkgs.writeText "comin-gitops.json" (builtins.toJSON cominGitopsDashboard)} $out/comin-gitops.json
   '';
 in
 {

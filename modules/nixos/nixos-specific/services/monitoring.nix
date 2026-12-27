@@ -140,6 +140,20 @@ in
         scrape_interval = "15s"
       }
 
+      ${lib.optionalString (config.services.comin.enable or false) ''
+        prometheus.scrape "comin" {
+          targets = [{
+            __address__ = "127.0.0.1:${toString config.services.comin.exporter.port}",
+            instance    = "${host}",
+            host        = "${host}",
+            role        = "${cfg.role}",
+            job         = "comin",
+          }]
+          forward_to      = [prometheus.remote_write.nasy.receiver]
+          scrape_interval = "30s"
+        }
+      ''}
+
       prometheus.remote_write "nasy" {
         endpoint {
           url = "${cfg.prometheusRemoteWriteUrl}"

@@ -1,5 +1,4 @@
 {
-  system.autoUpgrade.operation = "boot";
   my = {
     autoUpgrade.enable = true;
     fonts.enable = true;

@@ -91,6 +91,10 @@
     };
 
     # servers
+    comin = {
+      url = "github:nlewo/comin";
+      inputs.nixpkgs.follows = "nixpkgs";
+    };
     deploy-rs = {
       url = "github:serokell/deploy-rs";
       inputs.nixpkgs.follows = "nixpkgs";
@@ -134,6 +138,7 @@
         config.allowUnfree = true;
         overlays = [
           inputs.man-pages.overlays.default
+          inputs.comin.overlays.default
         ]
         ++ map import (umport {
           ipath = ./overlays;
@@ -226,13 +231,19 @@
             };
           }
         ]
+        ++ [
+          inputs.comin.${kind}.comin
+        ]
         ++ umport {
           ipath = ./modules/nixos;
           exclude = [
             (if isDarwin then ./modules/nixos/nixos-specific else ./modules/nixos/darwin-specific)
           ];
         }
-        ++ [ ./modules/keyboard.nix ]
+        ++ [
+          ./modules/keyboard.nix
+          { networking.hostName = hostname; }
+        ]
         ++ lib.optionals (builtins.pathExists hostDir) (umport {
           ipath = hostDir;
         })
@@ -254,7 +265,6 @@
             };
           }
           inputs.disko.nixosModules.disko
-          { networking.hostName = hostname; }
         ];
 
       mkNixos =

@@ -311,6 +311,26 @@ in
                 summary = "Error log burst from {{ $labels.systemd_unit }} on {{ $labels.host }}";
                 description = "More than 20 error-level log lines were emitted by {{ $labels.systemd_unit }} on {{ $labels.host }} in 5 minutes.";
               })
+              (mkLokiRule {
+                uid = "comin-reboot-queued";
+                title = "GitOps update queued for reboot";
+                expr = ''sum by (host) (count_over_time({job="systemd-journal", syslog_identifier="comin-gitops", role="server"} |= "REBOOT_QUEUED" [5m]))'';
+                threshold = 0;
+                for = "0s";
+                severity = "info";
+                summary = "NixOS update queued for reboot on {{ $labels.host }}";
+                description = "comin queued a new NixOS generation on {{ $labels.host }} requiring a reboot (kernel/systemd/GPU change).";
+              })
+              (mkLokiRule {
+                uid = "comin-deploy-failed";
+                title = "GitOps deploy failed";
+                expr = ''sum by (host) (count_over_time({job="systemd-journal", syslog_identifier="comin-gitops", role="server"} |= "DEPLOY_FAILED" [5m]))'';
+                threshold = 0;
+                for = "0s";
+                severity = "critical";
+                summary = "comin GitOps deploy failed on {{ $labels.host }}";
+                description = "comin failed to build or deploy the latest generation on {{ $labels.host }}. Check journalctl -u comin.";
+              })
             ];
           }
           {

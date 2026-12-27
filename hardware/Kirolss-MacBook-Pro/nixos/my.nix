@@ -1,5 +1,8 @@
 { config, ... }:
 {
   system.primaryUser = config.my.user.username;
-  my.desktop.enable = true;
+  my = {
+    autoUpgrade.enable = true;
+    desktop.enable = true;
+  };
 }
