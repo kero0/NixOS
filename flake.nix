@@ -423,32 +423,31 @@
             attrNames
             listToAttrs
             map
-            toString
             ;
         in
         listToAttrs
         <| map (host: {
           name = host;
-          value = {
-            hostname = host;
-            profiles.system =
-              let
-                inherit (self.nixosConfigurations.${host}) config pkgs;
-              in
-              {
-                sshUser = config.my.services.ssh.user;
-                sshOpts = [
-                  "-p"
-                  "${toString config.my.services.ssh.port}"
-                ];
-                interactiveSudo = config.security.sudo.wheelNeedsPassword;
-                remoteBuild = true;
-                user = "root";
+          value =
+            let
+              inherit (self.nixosConfigurations.${host}) config pkgs;
+              deployCfg = config.my.deploy;
+            in
+            {
+              inherit (deployCfg) hostname;
+              profiles.system = {
+                inherit (deployCfg)
+                  sshUser
+                  sshOpts
+                  interactiveSudo
+                  remoteBuild
+                  user
+                  ;
                 path =
                   deploy-rs.lib.${pkgs.stdenv.hostPlatform.system}.activate.nixos
                     self.nixosConfigurations.${host};
               };
-          };
+            };
         })
         <| attrNames self.nixosConfigurations;
 

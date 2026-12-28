@@ -52,14 +52,15 @@ let
           openssh
           nixos-rebuild-ng
         ];
-        text = ''
-          exec nixos-rebuild --flake ${self}#${name} --target-host ${name} --build-host ${name} --sudo ${
-            if self.nixosConfigurations.${name}.config.security.sudo.wheelNeedsPassword then
-              "--ask-elevate-password"
-            else
-              ""
-          } switch "$@"
-        '';
+        text =
+          let
+            deployCfg = self.nixosConfigurations.${name}.config.my.deploy;
+            target = "${deployCfg.sshUser}@${deployCfg.hostname}";
+          in
+          ''
+            export NIX_SSHOPTS="${lib.concatStringsSep " " deployCfg.sshOpts}''${NIX_SSHOPTS:+ $NIX_SSHOPTS}"
+            exec nixos-rebuild --flake ${self}#${name} --target-host ${target} ${lib.optionalString deployCfg.remoteBuild "--build-host ${target}"} --sudo ${lib.optionalString deployCfg.interactiveSudo "--ask-elevate-password"} switch "$@"
+          '';
       })
       <| attrNames self.images
     );
