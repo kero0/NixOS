@@ -40,7 +40,7 @@ in
               enable = true;
               update-active-window = true;
               icon-size = 16;
-              on-click-window = "hyprctl dispatch focuswindow address:{address}";
+              on-click-window = ''hyprctl dispatch "hl.dsp.focus({ window = 'address:{address}'})"'';
             };
             on-click = "activate";
             sort-by-number = true;
