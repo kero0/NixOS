@@ -73,6 +73,7 @@ tooltip label {
 #cpu,
 #mpd,
 #custom-wall,
+#custom-waybar-mpris,
 #backlight,
 #pulseaudio,
 #network,
@@ -80,6 +81,12 @@ tooltip label {
 #battery {
 	padding-left: 10px;
 	padding-right: 10px;
+}
+#custom-waybar-mpris {
+	color: @mauve;
+}
+#custom-waybar-mpris.paused {
+	color: @overlay1;
 }
 #memory {
 	color: @teal;

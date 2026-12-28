@@ -12,10 +12,15 @@ in
   options.my.home.hyprland.waybar.enable = mkEnableOption "Enable hyprland waybar";
   config = mkIf cfg.enable {
     catppuccin.waybar.mode = "prependImport";
+    services.playerctld.enable = true;
     home.packages = with pkgs; [
       pamixer
       pavucontrol
+      playerctl
+      waybar-mpris
     ];
+    systemd.user.services.waybar.Service.ExecStartPre =
+      "${pkgs.coreutils}/bin/rm -f /tmp/waybar-mpris.sock /tmp/waybar-mpris.out /tmp/waybar-mpris.data.out";
     programs.waybar = {
       enable = true;
       systemd.enable = true;
@@ -46,6 +51,7 @@ in
           };
           modules-right = [
             "idle_inhibitor"
+            "custom/waybar-mpris"
             "pulseaudio"
             "backlight"
             "memory"
@@ -63,6 +69,16 @@ in
               activated = "";
               deactivated = "";
             };
+          };
+          "custom/waybar-mpris" = {
+            return-type = "json";
+            exec = "${pkgs.waybar-mpris}/bin/waybar-mpris --order SYMBOL --autofocus --play '󰐊' --pause '󰏤'";
+            on-click = "${pkgs.waybar-mpris}/bin/waybar-mpris --send toggle";
+            on-click-right = "${pkgs.waybar-mpris}/bin/waybar-mpris --send player-next";
+            on-click-middle = "${pkgs.waybar-mpris}/bin/waybar-mpris --send next";
+            on-scroll-up = "${pkgs.playerctl}/bin/playerctl position 10+";
+            on-scroll-down = "${pkgs.playerctl}/bin/playerctl position 10-";
+            escape = true;
           };
           pulseaudio = {
             scroll-step = 1;
@@ -83,26 +99,26 @@ in
             format = "🔆 {percent:3}%";
           };
           memory = {
-            interval = 1;
+            interval = 10;
             format = "󰻠 {percentage:3}%";
             states = {
               warning = 85;
             };
           };
           cpu = {
-            interval = 1;
+            interval = 10;
             format = "󰍛 {usage:3}%";
           };
           network = {
             format-disconnected = "󰯡";
             format-ethernet = "";
-            format-linked = "󰖪 {essid} (No IP)";
-            format-wifi = "󰖩 {essid}";
-            interval = 1;
+            format-linked = "󰖪";
+            format-wifi = "󰖩";
+            interval = 60;
             tooltip = false;
           };
           clock = {
-            interval = 1;
+            interval = 60;
             format = " {:%I:%M %p}";
             tooltip = true;
             tooltip-format = " {:%I:%M %p  %A %b %d}";
