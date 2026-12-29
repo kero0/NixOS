@@ -4,10 +4,6 @@
     btrfs.autoScrub = {
       enable = true;
       interval = "daily";
-      fileSystems = [
-        "/"
-        "/home"
-      ];
     };
     btrbk = {
       instances.btrbk = {

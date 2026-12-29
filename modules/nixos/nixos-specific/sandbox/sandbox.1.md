@@ -207,7 +207,7 @@ needs **my.sandbox.enable**:
     my.sandbox.fileManagers = [ "games" "games-offline" ];
 
 Each name adds a **my.wrappers** entry (**files-**_name_) wrapping Thunar with
-**thunar-archive-plugin** and **file-roller**, plus a desktop launcher whose
+**thunar-archive-plugin** and **xarchiver**, plus a desktop launcher whose
 name ends with **(**_name_**)**. Right-click **Extract Here** and
 double-clicking extracted binaries both run inside that sandbox.
 

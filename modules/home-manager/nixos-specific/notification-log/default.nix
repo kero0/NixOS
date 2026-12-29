@@ -110,7 +110,7 @@ let
   };
 in
 {
-  config = lib.mkIf config.my.home.notification-manager.enable {
+  config = lib.mkIf (config.my.home.notification-manager.enable || config.my.home.noctalia.enable) {
     home.packages = [
       notifs
       (pkgs.man-pages.fromFiles { "notifs.1" = ./notifs.1.md; })

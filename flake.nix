@@ -90,6 +90,11 @@
       flake = false;
     };
 
+    noctalia-community-plugins = {
+      url = "github:noctalia-dev/community-plugins";
+      flake = false;
+    };
+
     # servers
     comin = {
       url = "github:nlewo/comin";

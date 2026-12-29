@@ -37,10 +37,14 @@ in
         bluetooth = {
           animation = "fromRight";
           command = "blueman-manager";
-          class = ".blueman-manager-wrapped";
-          size = "40% 70%";
+          class = "blueman-manager";
+          max_size = "40% 70%";
           unfocus = "hide";
           lazy = true;
+          smart_focus = true;
+          preserve_aspect = true;
+          margin = 0;
+          multi = false;
         };
         term = {
           animation = "fromTop";
@@ -51,14 +55,19 @@ in
           margin = 0;
           multi = false;
           preserve_aspect = true;
+          smart_focus = true;
         };
         volume = {
           animation = "fromRight";
           command = "pavucontrol";
-          class = "pavucontrol";
-          size = "40% 70%";
+          class = "org.pulseaudio.pavucontrol";
+          max_size = "40% 70%";
           unfocus = "hide";
           lazy = true;
+          preserve_aspect = true;
+          smart_focus = true;
+          margin = 0;
+          multi = false;
         };
       };
     };

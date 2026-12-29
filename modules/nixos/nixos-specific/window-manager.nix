@@ -57,28 +57,37 @@ in
     };
 
     programs = {
-      hyprland = {
+      niri.enable = true;
+      noctalia.enable = true;
+      thunar = {
         enable = true;
-        withUWSM = true;
+        plugins = with pkgs; [
+          thunar-archive-plugin
+          thunar-volman
+        ];
       };
-      seahorse.enable = true;
+      xfconf.enable = true;
       nix-ld.enable = true;
     };
+    environment.systemPackages = [ pkgs.xarchiver ];
+    hardware.bluetooth.enable = lib.mkDefault true;
+    networking.networkmanager.enable = lib.mkDefault true;
     systemd.oomd.enableUserSlices = true;
     security.pam.services = {
-      hyprlock = { };
       ${config.my.user.username}.enableGnomeKeyring = true;
     };
     services = {
       devmon.enable = true;
       gnome.gnome-keyring.enable = true;
+      tumbler.enable = true;
       udisks2.enable = true;
+      upower.enable = lib.mkDefault true;
       displayManager = {
         autoLogin = {
           enable = false;
           user = config.my.user.username;
         };
-        defaultSession = "hyprland-uwsm";
+        defaultSession = "niri";
         gdm.enable = true;
       };
     };

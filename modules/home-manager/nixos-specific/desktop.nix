@@ -10,19 +10,10 @@ in
 {
   config = mkIf (cfg.enable && cfg.gui.enable) {
     my.home = mkDefault {
-      applets.enable = true;
-      clipboard-manager.enable = true;
       downloaders.enable = true;
-      notification-manager.enable = true;
-      rofi.enable = true;
+      niri.enable = true;
+      noctalia.enable = true;
       theme.cursor.enable = true;
-
-      hyprland = {
-        enable = true;
-        lock.enable = true;
-        pyprland.enable = true;
-        waybar.enable = true;
-      };
     };
   };
 }

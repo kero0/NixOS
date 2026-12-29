@@ -32,33 +32,33 @@ let
     esac
   '';
 
-  sandboxFileRoller =
-    pkgs.runCommand "sandbox-file-roller"
+  sandboxXarchiver =
+    pkgs.runCommand "sandbox-xarchiver"
       {
         nativeBuildInputs = [
           pkgs.desktop-file-utils
           pkgs.makeWrapper
         ];
-        meta.mainProgram = "file-roller";
+        meta.mainProgram = "xarchiver";
       }
       ''
         mkdir -p $out/bin $out/share/applications
-        makeWrapper ${pkgs.file-roller}/bin/file-roller $out/bin/file-roller \
+        makeWrapper ${pkgs.xarchiver}/bin/xarchiver $out/bin/xarchiver \
           --prefix PATH : ${lib.makeBinPath archiveBins}
-        sed -e "s|^Exec=file-roller|Exec=$out/bin/file-roller|" \
+        sed -e "s|^Exec=xarchiver|Exec=$out/bin/xarchiver|" \
             -e "s|^DBusActivatable=true|DBusActivatable=false|" \
             -e "/^TryExec=/d" \
-            ${pkgs.file-roller}/share/applications/org.gnome.FileRoller.desktop \
-            > $out/share/applications/org.gnome.FileRoller.desktop
+            ${pkgs.xarchiver}/share/applications/xarchiver.desktop \
+            > $out/share/applications/xarchiver.desktop
         update-desktop-database $out/share/applications
-        ln -s ${pkgs.file-roller}/share/icons $out/share/icons
+        ln -s ${pkgs.xarchiver}/share/icons $out/share/icons
       '';
 
   sandboxExtract = pkgs.writeShellScriptBin "sandbox-extract" ''
     set -eu
     for target in "$@"; do
       dir=$(dirname -- "$target")
-      ${sandboxFileRoller}/bin/file-roller --extract-to="$dir" --extract-here --force "$target"
+      ${sandboxXarchiver}/bin/xarchiver --extract-to="$dir" "$target"
     done
   '';
 
@@ -88,10 +88,10 @@ let
       ''
         mkdir -p $out/bin $out/share/applications
         makeWrapper ${thunarWithPlugins}/bin/thunar $out/bin/thunar \
-          --prefix PATH : ${lib.makeBinPath ([ sandboxFileRoller ] ++ archiveBins)} \
+          --prefix PATH : ${lib.makeBinPath ([ sandboxXarchiver ] ++ archiveBins)} \
           --prefix XDG_DATA_DIRS : ${
             lib.makeSearchPath "share" [
-              sandboxFileRoller
+              sandboxXarchiver
               pkgs.shared-mime-info
               pkgs.adwaita-icon-theme
               pkgs.hicolor-icon-theme
@@ -118,7 +118,7 @@ let
         }
 
         install_desktop ${sandboxFileManager}/share/applications/thunar.desktop ${sandboxFileManager}/bin/thunar thunar.desktop
-        install_desktop ${sandboxFileRoller}/share/applications/org.gnome.FileRoller.desktop ${sandboxFileRoller}/bin/file-roller org.gnome.FileRoller.desktop
+        install_desktop ${sandboxXarchiver}/share/applications/xarchiver.desktop ${sandboxXarchiver}/bin/xarchiver xarchiver.desktop
         install_desktop ${pkgs.mpv}/share/applications/mpv.desktop ${pkgs.mpv}/bin/mpv mpv.desktop
         install_desktop ${pkgs.feh}/share/applications/feh.desktop ${pkgs.feh}/bin/feh feh.desktop
         install_desktop ${pkgs.zathura}/share/applications/org.pwmt.zathura-pdf-mupdf.desktop ${pkgs.zathura}/bin/zathura org.pwmt.zathura.desktop
@@ -133,7 +133,7 @@ let
         NoDisplay=true
         EOF
 
-        archive_mimes=$(sed -n 's/^MimeType=//p' "$out/share/applications/org.gnome.FileRoller.desktop")
+        archive_mimes=$(sed -n 's/^MimeType=//p' "$out/share/applications/xarchiver.desktop")
         cat > $out/share/applications/sandbox-extract.desktop <<EOF
         [Desktop Entry]
         Type=Application
