@@ -39,7 +39,7 @@ in
   system.activationScripts.storyteller-secret-key = {
     deps = [ "users" ];
     text = ''
-      if [ ! -s ${secretKeyFile} ]; then
+      if ${pkgs.util-linux}/bin/mountpoint -q ${configdir} && [ ! -s ${secretKeyFile} ]; then
         install -d -m 0750 -o ${genericServiceUser.name} -g ${genericServiceUser.group} ${dataDir}
         ${pkgs.openssl}/bin/openssl rand -base64 32 | tr -d '\n' > ${secretKeyFile}
         chown ${genericServiceUser.name}:${genericServiceUser.group} ${secretKeyFile}

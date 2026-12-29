@@ -116,18 +116,23 @@
         head
         concatStringsSep
         ;
-      inherit (lib) hasPrefix pipe splitString;
+      inherit (lib) hasPrefix splitString;
+      body =
+        concatStringsSep "\n"
+        <| map (p: ''
+          if [ ! -e "${p}" ]; then
+              mkdir -p "${p}" && chown ${toString genericServiceUser.uid} "${p}"
+          fi
+        '')
+        <| map (v: head (splitString ":" v))
+        <| filter (v: hasPrefix "/storage" v)
+        <| concatMap (c: c.volumes)
+        <| attrValues
+        <| config.virtualisation.oci-containers.containers;
     in
-    pipe config.virtualisation.oci-containers.containers [
-      attrValues
-      (concatMap (c: c.volumes))
-      (filter (v: hasPrefix "/storage" v))
-      (map (v: head (splitString ":" v)))
-      (map (p: ''
-        if [ ! -e "${p}" ]; then
-            mkdir -p "${p}" && chown ${toString genericServiceUser.uid} "${p}"
-        fi
-      ''))
-      (concatStringsSep "\n")
-    ];
+    lib.optionalString (body != "") ''
+      if ${pkgs.util-linux}/bin/mountpoint -q /storage/configs; then
+        ${body}
+      fi
+    '';
 }

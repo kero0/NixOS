@@ -60,7 +60,8 @@
 
     zfs = {
       forceImportRoot = false;
-      extraPools = [ "zroot" ];
+      # zroot is imported and mounted by zroot-unlock.nix
+      extraPools = [ ];
     };
   };
 
@@ -83,12 +84,17 @@
     "/var/lib/containers" = {
       device = "zroot/container-volumes";
       fsType = "zfs";
+      options = [ "noauto" ];
     };
   };
 
   swapDevices = [
     {
       device = "/dev/zvol/zroot/swap";
+      options = [
+        "noauto"
+        "nofail"
+      ];
     }
   ];
 

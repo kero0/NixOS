@@ -72,7 +72,7 @@ in
   system.activationScripts.kavita-token-key = {
     deps = [ "users" ];
     text = ''
-      if [ ! -s ${tokenKeyFile} ]; then
+      if ${pkgs.util-linux}/bin/mountpoint -q ${configdir} && [ ! -s ${tokenKeyFile} ]; then
         install -d -m 0750 -o ${config.services.kavita.user} -g ${config.services.kavita.user} ${dataDir}
         ${pkgs.openssl}/bin/openssl rand -base64 64 | tr -d '\n' > ${tokenKeyFile}
         chmod 0600 ${tokenKeyFile}

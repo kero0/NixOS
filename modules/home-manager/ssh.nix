@@ -59,6 +59,11 @@ in
           RemoteCommand = "bash -l";
           RequestTTY = "force";
         };
+        nasy-unlock = nasy // {
+          RemoteCommand = "sudo zroot-unlock";
+          RequestTTY = "force";
+          ControlMaster = "no";
+        };
         oracle = {
           port = 9639;
           hostname = "oracle.localdomain";
