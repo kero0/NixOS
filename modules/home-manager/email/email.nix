@@ -50,6 +50,12 @@ in
       "GNUPGHOME"
       "PASSWORD_STORE_DIR"
     ];
-    services.imapnotify.enable = true;
+    services.imapnotify = {
+      enable = true;
+      path = [
+        pkgs.python3
+        pkgs.gnupg
+      ];
+    };
   };
 }

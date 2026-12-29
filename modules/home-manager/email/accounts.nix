@@ -44,7 +44,6 @@ let
         inherit (config.services.imapnotify) enable;
         boxes = [ "INBOX" ];
         extraConfig = {
-          wait = 5;
           xoauth2 = oauth;
         };
         onNotify =
