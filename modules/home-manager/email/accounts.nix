@@ -35,7 +35,6 @@ let
           channel = {
             Create = "Both";
             CopyArrivalDate = "yes";
-            MaxMessages = 20000;
             Sync = "All";
           };
         };
