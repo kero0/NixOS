@@ -284,7 +284,7 @@ in
               (mkLokiRule {
                 uid = "oom-killer";
                 title = "OOM killer triggered";
-                expr = ''sum by (host) (count_over_time({job="systemd-journal"} |~ "(?i)(Out of memory: Killed process|oom-kill:constraint=|invoked oom-killer)" [5m]))'';
+                expr = ''sum by (host) (count_over_time({job="systemd-journal", transport="kernel"} |~ "(?i)(Out of memory: Killed process|oom-kill:constraint=|invoked oom-killer)" [5m]))'';
                 threshold = 0;
                 for = "0s";
                 severity = "critical";
@@ -304,7 +304,7 @@ in
               (mkLokiRule {
                 uid = "error-log-burst";
                 title = "Error log burst (>20 errs in 5m)";
-                expr = ''sum by (host, systemd_unit) (count_over_time({job="systemd-journal", level="err"} [5m]))'';
+                expr = ''sum by (host, systemd_unit) (count_over_time({job="systemd-journal", level="error"} [5m]))'';
                 threshold = 20;
                 for = "2m";
                 severity = "warning";

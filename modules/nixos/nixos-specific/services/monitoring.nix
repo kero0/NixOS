@@ -97,8 +97,32 @@ in
         }
       }
 
+      loki.process "journal_level" {
+        forward_to = [loki.write.nasy.receiver]
+
+        // Reclassify container/app INFO/WARN/DEBUG lines written to stderr
+        stage.match {
+          selector = "{level=\"error\"}"
+
+          stage.regex {
+            expression = "^(?:\\d{4}-\\d{2}-\\d{2}[T ]\\d{2}:\\d{2}:\\d{2}(?:[.,]\\d+)?(?:Z|[+-]\\d{2}:?\\d{2})?\\s+)?(?P<msg_level>INF|INFO|WRN|WARN|WARNING|DBG|DEBUG)(?:[:\\s]|$)"
+          }
+
+          stage.template {
+            source   = "normalized_level"
+            template = "{{ if or (eq .msg_level \"INF\") (eq .msg_level \"INFO\") }}info{{ else if or (eq .msg_level \"WRN\") (eq .msg_level \"WARN\") (eq .msg_level \"WARNING\") }}warning{{ else if or (eq .msg_level \"DBG\") (eq .msg_level \"DEBUG\") }}debug{{ end }}"
+          }
+
+          stage.labels {
+            values = {
+              level = "normalized_level",
+            }
+          }
+        }
+      }
+
       loki.source.journal "read" {
-        forward_to    = [loki.write.nasy.receiver]
+        forward_to    = [loki.process.journal_level.receiver]
         relabel_rules = loki.relabel.journal.rules
         labels        = {
           job       = "systemd-journal",

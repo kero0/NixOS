@@ -6,11 +6,16 @@
 }:
 {
 
+  hardware.bluetooth.enable = true;
+
   virtualisation.oci-containers = {
     backend = "podman";
     containers = {
       homeassistant = {
-        volumes = [ "homeassistant:/config" ];
+        volumes = [
+          "homeassistant:/config"
+          "/run/dbus:/run/dbus:ro"
+        ];
         environment = {
           TZ = config.time.timeZone;
         };
@@ -52,18 +57,21 @@
         wantedBy = [ "timers.target" ];
       };
     };
-    services.update-containers = {
-      serviceConfig = {
-        Type = "oneshot";
-        ExecStart = lib.getExe (
-          pkgs.writeShellScriptBin "update-containers" ''
-            images=$(${pkgs.podman}/bin/podman ps -a --format="{{.Image}}" | sort -u)
+    services = {
+      podman-homeassistant.after = [ "esphome.service" ];
+      update-containers = {
+        serviceConfig = {
+          Type = "oneshot";
+          ExecStart = lib.getExe (
+            pkgs.writeShellScriptBin "update-containers" ''
+              images=$(${pkgs.podman}/bin/podman ps -a --format="{{.Image}}" | sort -u)
 
-            for image in $images; do
-              ${pkgs.podman}/bin/podman pull "$image"
-            done
-          ''
-        );
+              for image in $images; do
+                ${pkgs.podman}/bin/podman pull "$image"
+              done
+            ''
+          );
+        };
       };
     };
   };

@@ -1,4 +1,9 @@
-{ config, pkgs, ... }:
+{
+  config,
+  lib,
+  pkgs,
+  ...
+}:
 let
   net = import ../networks.nix;
 in
@@ -12,11 +17,14 @@ in
 
   my.vpn.enable = true;
 
-  systemd.services.oracle-remote-chat.serviceConfig.InaccessiblePaths = [
-    "-/run/nscd"
-    "-/run/systemd/resolve/io.systemd.Resolve"
-    "-/run/systemd/resolve/io.systemd.Resolve.Monitor"
-  ];
+  systemd.services = {
+    oracle-remote-chat.serviceConfig.InaccessiblePaths = [
+      "-/run/nscd"
+      "-/run/systemd/resolve/io.systemd.Resolve"
+      "-/run/systemd/resolve/io.systemd.Resolve.Monitor"
+    ];
+    oracle-job-github-fix.serviceConfig.SystemCallFilter = lib.mkAfter [ "@chown" ];
+  };
 
   services.oracle = {
     enable = true;
