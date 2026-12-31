@@ -23,7 +23,7 @@ in
   options.my.keyboard.enable = mkOption {
     type = types.bool;
     default = true;
-    description = "Map Caps Lock to Escape on tap and Control on hold across macOS, NixOS, and standalone Linux Home Manager";
+    description = "Map Caps Lock to Control across macOS, NixOS, and standalone Linux Home Manager";
   };
 
   config = mkMerge [
@@ -54,7 +54,7 @@ in
           enable = true;
           keyboards.default = {
             ids = [ "*" ];
-            settings.main.capslock = "overload(control, esc)";
+            settings.main.capslock = "leftcontrol";
           };
         };
       }

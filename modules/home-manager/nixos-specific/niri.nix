@@ -259,7 +259,6 @@ in
           # Noctalia panels & switcher
           "Mod+S" = spawn-sh "noctalia msg panel-toggle launcher";
           "Mod+Space" = spawn-sh "noctalia msg panel-toggle control-center";
-          "Mod+Shift+N" = spawn-sh "noctalia msg panel-toggle control-center";
           "Mod+Shift+C" = spawn-sh "noctalia msg panel-toggle session";
           "Mod+Shift+V" = spawn-sh "noctalia msg panel-toggle clipboard";
           "Mod+Comma" = spawn-sh "noctalia msg settings-toggle";
@@ -307,10 +306,12 @@ in
           "Mod+Ctrl+J".switch-preset-column-width-back = { };
 
           # Between-workspace navigation
-          "Mod+H".focus-workspace-up = { };
-          "Mod+L".focus-workspace-down = { };
-          "Mod+Shift+H".move-column-to-workspace-up = { };
-          "Mod+Shift+L".move-column-to-workspace-down = { };
+          "Mod+P".focus-workspace-up = { };
+          "Mod+N".focus-workspace-down = { };
+          "Mod+Shift+P".move-column-to-workspace-up = { };
+          "Mod+Shift+N".move-column-to-workspace-down = { };
+          "Mod+Ctrl+P".move-workspace-up = { };
+          "Mod+Ctrl+N".move-workspace-down = { };
 
           # Numbered workspaces
           "Mod+1".focus-workspace = 1;
