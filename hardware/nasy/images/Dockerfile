@@ -12,7 +12,10 @@ FROM docker.io/linuxserver/jackett:0.25.273@sha256:5d4f4e32a8828727d26d6401ddfa8
 FROM docker.io/linuxserver/prowlarr:3.2.1@sha256:e89b1e7cabe90c1764742170febaaf01bb8feb2e59c1bbcdb76a3db20fd33c3f AS prowlarr
 FROM docker.io/linuxserver/sonarr:4.0.20@sha256:cc6192b35a9e29b784f7ea5f5d0aed048efbecc31289283c502814c51cb56ec7 AS sonarr
 FROM docker.io/linuxserver/radarr:7.1.2@sha256:70ac2568d013c5dbdd19c4d44096aa21bf6bd4f72df1c0acbb5a032074b3ca3d AS radarr
+FROM docker.io/linuxserver/orcaslicer:2.5.5@sha256:85b8e12bc4ee89e4a6bf39dfb6f336586e9a9f06eb1bfddc22d907cc9ed47066 AS orcaslicer
 FROM docker.io/jellyfin/jellyfin:12.4@sha256:fea863d0cd9ec445985d9c75fc6ed64e38a1d2766cf0c250a33d553f4fc1b771 AS jellyfin
+FROM ghcr.io/maziggy/bambuddy:1.4.1@sha256:0dae08ffdff5b22d5e602879d6e332dc0cec87d99991ed60a5060ce27aeb8a9a AS bambuddy
+FROM ghcr.io/maziggy/orca-slicer-api:bambuddy-1.4.1@sha256:1d1ea91e976797ab656b0a688b793a81535f88046107b1b63b4781c8365b8c9b AS orca-slicer-api
 FROM ghcr.io/sassanix/warracker/main:1.1.0@sha256:66051d0db16ee8f6c2f50755d34ea1136231be4188fb21ca8f21afe70685ee41 AS warracker
 FROM ghcr.io/pocket-id/pocket-id:v3.5.0@sha256:020da8d8b8c851c068fde0aa57940dd4cf85570d0970288fe6b838870b54b72b AS pocket-id
 FROM ghcr.io/tinyauthapp/tinyauth:v5.2.0@sha256:220aa235c76393a73fece831d7ba967b8698d3907fd8e3c4c952f699c7b142a5 AS tinyauth
