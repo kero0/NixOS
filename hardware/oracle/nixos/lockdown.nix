@@ -7,7 +7,7 @@
 let
   net = import ../networks.nix;
   trusted = net.trusted ++ [ "fe80::/10" ];
-  unlock = import ../unlock.nix { inherit config pkgs; };
+  unlock = import ../../../utils/initrd-unlock.nix { inherit config pkgs; };
 in
 {
   boot = {

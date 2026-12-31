@@ -43,6 +43,14 @@ in
           RemoteCommand = "bash -l";
           RequestTTY = "force";
         };
+        hass-unlock = {
+          port = 2222;
+          hostname = "hass.localdomain";
+          user = "root";
+          RemoteCommand = "systemd-tty-ask-password-agent";
+          RequestTTY = "force";
+          ControlMaster = "no";
+        };
         installer = {
           port = 9639;
           hostname = "nixos-installer.localdomain";

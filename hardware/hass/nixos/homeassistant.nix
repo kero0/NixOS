@@ -13,7 +13,8 @@
     containers = {
       homeassistant = {
         volumes = [
-          "homeassistant:/config"
+          "/var/lib/hass:/config"
+          "hass-media:/media"
           "/run/dbus:/run/dbus:ro"
         ];
         environment = {

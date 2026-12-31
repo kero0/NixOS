@@ -9,6 +9,16 @@ nixpkgs.lib.attrsets.concatMapAttrs (host: config: {
       modules = [
         "${nixpkgs}/nixos/modules/installer/cd-dvd/installation-cd-minimal.nix"
         {
+          boot = {
+            kernelPackages = nixpkgs.lib.mkForce config.config.boot.kernelPackages;
+            plymouth.enable = nixpkgs.lib.mkForce false;
+            kernelParams = [
+              "nomodeset"
+              "loglevel=7"
+            ];
+          };
+          services.displayManager.gdm.enable =
+            nixpkgs.lib.mkForce <| config.config.my.desktop.enable or false;
           isoImage = {
             storeContents = [
               config.config.system.build.toplevel

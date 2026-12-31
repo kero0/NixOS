@@ -60,7 +60,10 @@ in
       }) cfg.datasets;
     };
     systemd = {
-      tmpfiles.rules = [ "d /var/lib/syncoid 0700 syncoid syncoid -" ];
+      tmpfiles.rules = [
+        "d /var/lib/syncoid 0700 syncoid syncoid -"
+        "z /var/lib/syncoid/id_ed25519 0600 syncoid syncoid -"
+      ];
       services = {
         syncoid-key = {
           description = "Create syncoid's SSH key";

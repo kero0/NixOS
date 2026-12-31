@@ -14,8 +14,14 @@ creation_rules:
           - *justice
           - *macbook-pro
           - *personal-home
-  # nasy's zfs passphrase, for unlock-nasy (intentionally excludes *nasy)
   - path_regex: ^secrets/nasy\.yaml$
+    key_groups:
+      - age:
+          - *xps9575
+          - *justice
+          - *macbook-pro
+          - *personal-home
+  - path_regex: ^secrets/hass\.yaml$
     key_groups:
       - age:
           - *xps9575

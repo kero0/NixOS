@@ -2,7 +2,7 @@
 let
   reply = "${config.boot.initrd.systemd.package}/lib/systemd/systemd-reply-password";
 in
-(pkgs.writeShellScript "oracle-unlock" ''
+(pkgs.writeShellScript "initrd-unlock" ''
   if [ -t 0 ]; then exec systemd-tty-ask-password-agent; fi
   IFS= read -r key || exit 1
   for ((i = 0; i < 60; i++)); do
