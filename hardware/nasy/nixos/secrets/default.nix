@@ -1,6 +1,7 @@
 { lib, ... }:
 let
   names = [
+    "bambuddy-env"
     "calendar-display"
     "dns-pass"
     "ics-merger"
