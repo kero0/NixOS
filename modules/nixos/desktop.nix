@@ -12,6 +12,7 @@ in
 
   config = mkIf cfg.enable {
     my = mkDefault {
+      audioRelay.enable = true;
       fonts.enable = true;
       services.ssh.enable = true;
       user.enable = true;

@@ -35,6 +35,13 @@ creation_rules:
           - *justice
           - *macbook-pro
           - *personal-home
+  - path_regex: ^secrets/audio-relay\.yaml$
+    key_groups:
+      - age:
+          - *xps9575
+          - *justice
+          - *macbook-pro
+          - *personal-home
   - path_regex: ^hardware/nasy/nixos/secrets/secrets\.yaml$
     key_groups:
       - age:

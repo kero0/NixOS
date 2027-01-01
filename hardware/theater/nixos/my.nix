@@ -1,5 +1,6 @@
 {
   my = {
+    audioRelay.enable = true;
     autoUpgrade.enable = true;
     fonts.enable = true;
     gaming.enable = true;

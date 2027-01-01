@@ -355,6 +355,9 @@ in
           "XF86HangupPhone" = spawn-sh-locked "noctalia msg media toggle";
           "XF86AudioNext" = spawn-sh-locked "noctalia msg media next";
           "XF86AudioPrev" = spawn-sh-locked "noctalia msg media previous";
+          "Mod+A" = spawn-sh "audio-relay-toggle" // {
+            _props.repeat = false;
+          };
         };
       };
 
