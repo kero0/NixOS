@@ -108,6 +108,11 @@ in
         script = ''
           set -euo pipefail
 
+          cleanup_dns() {
+            ${pkgs.openresolv}/bin/resolvconf -d lo.zroot-unlock -f 2>/dev/null || true
+          }
+          trap cleanup_dns EXIT
+
           if ! zpool list -H zroot >/dev/null 2>&1; then
             zpool import -N -d /dev/disk/by-id zroot || zpool import -N zroot
           fi
@@ -117,6 +122,7 @@ in
           }
 
           if ! key_available && [ -f "${jwePath}" ]; then
+            printf 'nameserver 10.5.10.1\n' | ${pkgs.openresolv}/bin/resolvconf -a lo.zroot-unlock
             echo "Attempting Tang auto-unlock for zroot via ${jwePath}..."
             for attempt in $(seq 1 6); do
               if clevis decrypt < "${jwePath}" | zfs load-key zroot; then
@@ -126,6 +132,7 @@ in
               echo "Tang unlock attempt $attempt/6 failed; retrying in 5s..."
               sleep 5
             done
+            cleanup_dns
           fi
 
           if ! key_available; then

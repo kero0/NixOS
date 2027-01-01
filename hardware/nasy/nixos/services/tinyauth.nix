@@ -127,9 +127,11 @@ in
       unitConfig = {
         Requires = [
           containers.lldap.ref
+          containers.pocket-id.ref
         ];
         After = [
           containers.lldap.ref
+          containers.pocket-id.ref
         ];
       };
       containerConfig = {
@@ -138,12 +140,12 @@ in
           TINYAUTH_APPURL = "https://tinyauth.${mainaddr}";
           TINYAUTH_OAUTH_AUTOREDIRECT = "pocketid";
           TINYAUTH_OAUTH_PROVIDERS_POCKETID_AUTHURL = "https://pocket-id.${mainaddr}/authorize";
-          TINYAUTH_OAUTH_PROVIDERS_POCKETID_TOKENURL = "https://pocket-id.${mainaddr}/api/oidc/token";
-          TINYAUTH_OAUTH_PROVIDERS_POCKETID_USERINFOURL = "https://pocket-id.${mainaddr}/api/oidc/userinfo";
+          TINYAUTH_OAUTH_PROVIDERS_POCKETID_TOKENURL = "http://pocket-id:1411/api/oidc/token";
+          TINYAUTH_OAUTH_PROVIDERS_POCKETID_USERINFOURL = "http://pocket-id:1411/api/oidc/userinfo";
           TINYAUTH_OAUTH_PROVIDERS_POCKETID_REDIRECTURL = "https://tinyauth.${mainaddr}/api/oauth/callback/pocketid";
           TINYAUTH_OAUTH_PROVIDERS_POCKETID_SCOPES = "openid email profile groups";
           TINYAUTH_OAUTH_PROVIDERS_POCKETID_NAME = "Pocket ID";
-          TINYAUTH_AUTH_TRUSTEDPROXIES = "172.17.0.0/16";
+          TINYAUTH_AUTH_TRUSTEDPROXIES = "10.88.0.0/16,127.0.0.1/32";
         };
         volumes = [
           "${configdir}/tinyauth:/data:rw"

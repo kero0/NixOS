@@ -15,11 +15,14 @@ in
       openFirewall = false;
       dataDir = "${configdir}/grafana";
       settings = {
-        security.secret_key = "SW2YcwTIb9zpOOhoPsMm";
+        security = {
+          secret_key = "SW2YcwTIb9zpOOhoPsMm";
+          cookie_secure = true;
+        };
         server = {
           http_addr = "127.0.0.1";
           domain = "grafana.${mainaddr}";
-          rootUrl = "http://grafana.${mainaddr}";
+          root_url = "https://grafana.${mainaddr}/";
           protocol = "http";
         };
         users = {
@@ -38,8 +41,8 @@ in
           header_name = "Remote-User";
           headers = "Groups:Remote-Groups";
           header_property = "username";
-          auto_sign_upp = true;
-          ldap_sync_ttl = 60;
+          auto_sign_up = true;
+          sync_ttl = 60;
           role_attribute_strict = true;
           allow_assign_grafana_admin = true;
         };

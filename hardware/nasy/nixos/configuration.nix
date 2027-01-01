@@ -12,10 +12,7 @@
   };
   networking = {
     hostId = "676bfee2";
-    networkmanager = {
-      enable = true;
-      insertNameservers = [ "10.5.10.1" ];
-    };
+    networkmanager.enable = true;
     firewall.enable = true;
   };
   time.timeZone = "America/Detroit";
